@@ -2,7 +2,7 @@
 
 Ngày: 20/11/2026, theo múi giờ Asia/Saigon.
 
-Trạng thái: bản thiết kế chờ người dùng duyệt. Người dùng đã chọn phương án đối chiếu ngược và yêu cầu tiếp tục; chưa coi việc đó là đã duyệt những chi tiết bổ sung trong tài liệu này.
+Trạng thái: người dùng đã duyệt bản thiết kế ngày 20/11/2026 bằng phản hồi “duyệt thiết kế”, gồm các lựa chọn bổ sung được trình bày ở mục 12. Chuyển sang lập kế hoạch triển khai; chưa đánh dấu tính năng đã được lập trình.
 
 ## 1. Mục tiêu và lý do
 
@@ -153,7 +153,7 @@ Dùng thứ tự `B3ThaoTac.ThuTu`, không dùng thứ tự nhóm/ID dòng giao 
 
 Đọc đủ chuỗi theo cuộn để tính đúng. Cho sửa trực tiếp dòng của kế hoạch ACTIVE khác bằng cùng quyền lên kế hoạch đã được chốt. Hiển thị rõ kế hoạch và không thay người được giao kế hoạch.
 
-Lựa chọn triển khai bảo thủ để tôn trọng “HUY chỉ xem”: nếu phép tính yêu cầu thay đổi bất kỳ lịch sử nào thuộc kế hoạch HUY, chặn lần lưu, chỉ rõ kế hoạch đó và giữ bản nháp; không bỏ qua lịch sử để tính tiếp. Được dùng dữ liệu HUY không thay đổi làm căn cứ chỉ đọc. Không tự mở lại kế hoạch HUY. Quy tắc này cần được người dùng xem trong lượt duyệt tài liệu.
+Lựa chọn triển khai bảo thủ đã được duyệt để tôn trọng “HUY chỉ xem”: nếu phép tính yêu cầu thay đổi bất kỳ lịch sử nào thuộc kế hoạch HUY, chặn lần lưu, chỉ rõ kế hoạch đó và giữ bản nháp; không bỏ qua lịch sử để tính tiếp. Được dùng dữ liệu HUY không thay đổi làm căn cứ chỉ đọc. Không tự mở lại kế hoạch HUY.
 
 ## 8. Tồn, đặt trước và tiến độ
 
@@ -180,9 +180,9 @@ B3 vẫn lấy chiều dài cắt mới từ kế hoạch. Không thêm ô nhậ
 
 Cuộn lẻ: dùng đúng `TonCuonLe` hiện tại, gồm các điều chỉnh B2 đã lưu; giữ chuẩn hóa QR và tra mã cuộn của bản ZIP.
 
-**Lựa chọn bổ sung của người thiết kế, cần duyệt:** QR cuộn chẵn hiện chỉ chứa mã và chiều dài, nguồn cuộn chẵn không có cặp mốc vật lý. Khi bỏ nhập mốc ở B3, quy ước khởi tạo là `0 → L`, chiều thuận, với L là chiều dài cuộn đã kiểm chứng. Đây là mốc hệ thống ban đầu, không khẳng định tem vật lý luôn bắt đầu từ 0. Nếu thực tế khác, sửa tại B2 theo quy trình đối chiếu; không cho B3 tự nhập đè.
+**Lựa chọn bổ sung của người thiết kế, đã được duyệt:** QR cuộn chẵn hiện chỉ chứa mã và chiều dài, nguồn cuộn chẵn không có cặp mốc vật lý. Khi bỏ nhập mốc ở B3, quy ước khởi tạo là `0 → L`, chiều thuận, với L là chiều dài cuộn đã kiểm chứng. Đây là mốc hệ thống ban đầu, không khẳng định tem vật lý luôn bắt đầu từ 0. Nếu thực tế khác, sửa tại B2 theo quy trình đối chiếu; không cho B3 tự nhập đè.
 
-Không lấy mốc của một cuộn lẻ khác cùng sản phẩm làm mốc cuộn mới; không mở rộng định dạng QR hoặc thêm quy trình cấu hình trước cắt trong đợt này. Nếu quy ước `0 → L` không được duyệt thì phải chốt nguồn mốc cuộn chẵn trước khi triển khai B3, không được tự chọn ngầm.
+Không lấy mốc của một cuộn lẻ khác cùng sản phẩm làm mốc cuộn mới; không mở rộng định dạng QR hoặc thêm quy trình cấu hình trước cắt trong đợt này. Áp dụng quy ước `0 → L` đã duyệt, không tự thay bằng một nguồn mốc suy đoán khác.
 
 ### 9.3 Đọc lại và trình bày
 
@@ -250,9 +250,9 @@ Các ca bổ sung:
 
 ## 12. Lựa chọn bổ sung và phần giao cho người triển khai
 
-Các nội dung sau là đề xuất của người thiết kế, không gán thành lời người dùng đã chốt:
+Các nội dung sau do người thiết kế đề xuất và đã được người dùng duyệt cùng tài liệu; phân biệt với các yêu cầu ban đầu người dùng tự nêu:
 
-1. Khởi tạo cuộn chẵn chưa có mốc bằng 0→L, chiều thuận; điểm cần được duyệt rõ ở mục 9.2.
+1. Khởi tạo cuộn chẵn chưa có mốc bằng 0→L, chiều thuận như mục 9.2.
 2. Giữ nguyên combobox hoàn tác trong phạm vi này vì mục 10 của cuộc thảo luận chưa chốt.
 3. Không sửa cả các mốc dẫn xuất của lịch sử HUY; chặn nếu bị ảnh hưởng như mục 7.4.
 4. Xác nhận ranh giới đổi cách đánh số được ghi riêng, giữ chiều dài, không dùng chênh lệch số để suy đoán tiêu thụ.
@@ -263,7 +263,7 @@ Giao cho người triển khai: bố trí chính xác các điều khiển trong
 
 ## 13. Trình tự tiếp theo
 
-Rà soát độc lập bản thiết kế theo góc nhìn người triển khai; cập nhật các chỗ thiếu dựa trên quyết định đã có hoặc ghi rõ lựa chọn bổ sung. Trình tài liệu cụ thể cho người dùng duyệt trước khi dùng `superpowers:writing-plans`. Chưa sửa mã nghiệp vụ hoặc database thật ở bước thiết kế.
+Đã rà soát độc lập bản thiết kế và được người dùng duyệt. Bước tiếp theo là lập kế hoạch triển khai bằng `superpowers:writing-plans`, gồm kiểm thử và bàn giao phương thức thực hiện. Chưa sửa mã nghiệp vụ hoặc database thật ở bước thiết kế/lập kế hoạch.
 
 ## 14. Kết quả rà soát bản thiết kế
 
@@ -271,4 +271,4 @@ Rà soát độc lập bản thiết kế theo góc nhìn người triển khai;
 
 Đã kiểm tra riêng phép tính ba ca 100/70, 120/50, 120/70: tồn cuối lần lượt 330, 330, 310 m; tính ngược đều trở lại chiều dài nguồn 500 m. Các mẫu đổi chiều/lật cặp mốc và cắt hết cũng nhất quán về phép tính. Đây là kiểm tra toán của thiết kế, không phải kết quả kiểm thử chức năng đã lập trình.
 
-Phạm vi thay đổi tại thời điểm trình duyệt: chỉ thêm tài liệu thiết kế này. Trạng thái vẫn là chờ người dùng duyệt trước khi lập kế hoạch triển khai; không đánh dấu tính năng đã hoàn thành.
+Phạm vi thay đổi tại thời điểm trình duyệt: chỉ thêm tài liệu thiết kế này. Sau đó người dùng đã phản hồi “duyệt thiết kế”; cập nhật trạng thái ở đầu tài liệu và chuyển sang lập kế hoạch triển khai, không đánh dấu tính năng đã hoàn thành.

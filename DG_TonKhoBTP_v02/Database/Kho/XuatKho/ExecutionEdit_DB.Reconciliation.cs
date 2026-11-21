@@ -66,5 +66,27 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
         private static ExecutionReconciliationPlan BuildReconciliation(SQLiteConnection conn, SQLiteTransaction tx,
             ExecutionEditRequest request, ExecutionDetailSnapshot snapshot)
             => ExecutionReconciliationPlanner.Build(UndoContext(conn, tx, snapshot), request.CutObservations);
+
+        private static void RequireValidReconciliation(ExecutionReconciliationPlan plan)
+        {
+            if (plan.Preview.Valid) return;
+            var error = plan.Preview.ErrorsByKey.First();
+            throw new ExecutionEditException(error.Key, error.Value);
+        }
+
+        private static CutLengthPlan MergeCutPlans(CutLengthPlan first, CutLengthPlan second)
+        {
+            var all = new CutLengthPlan();
+            all.Cuts.AddRange(first.Cuts); all.Cuts.AddRange(second.Cuts);
+            foreach (var p in first.Remaining.Concat(second.Remaining))
+            {
+                if (all.Remaining.ContainsKey(p.Key)) throw new ExecutionEditException("REEL:" + p.Key, "Cuộn có hai yêu cầu điều chỉnh cạnh tranh.");
+                all.Remaining.Add(p.Key, p.Value);
+            }
+            return all;
+        }
+
+        private static void ApplyReconciliation(SQLiteConnection conn, SQLiteTransaction tx, ExecutionEditRequest request,
+            ExecutionReconciliationPlan plan) => ApplyCutLengths(conn, tx, request, plan.Cuts, ActualCutReason);
     }
 }

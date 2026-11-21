@@ -287,7 +287,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             new Dictionary<string, object>(reel) { ["SoDau"] = markers.Start, ["SoCuoi"] = markers.End,
                 ["TrangThai"] = markers.Length == 0 ? "HET" : "ACTIVE" };
 
-        private static void ApplyCutLengths(SQLiteConnection conn, SQLiteTransaction tx, ExecutionEditRequest request, CutLengthPlan plan)
+        private static void ApplyCutLengths(SQLiteConnection conn, SQLiteTransaction tx, ExecutionEditRequest request, CutLengthPlan plan, string reason = CutLengthReason)
         {
             foreach (var cut in plan.Cuts)
             {
@@ -301,7 +301,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                     throw new ExecutionEditException(op.Token, "Lần cắt đã thay đổi.", true);
                 var savedHistory = Table(conn, tx, "SELECT * FROM LichSuCat WHERE id=@id", "@id", op.HistoryId).Rows[0];
                 cut.After["history"] = ExecutionEditAudit.Row(savedHistory);
-                Audit(conn, tx, request, "DOI_MOC", "CUT", op.HistoryId, op.Token, null, null, CutLengthReason, cut.Note,
+                Audit(conn, tx, request, "DOI_MOC", "CUT", op.HistoryId, op.Token, null, null, reason, cut.Note,
                     new { before = op.Before, after = priorAfter }, new { before = cut.Before, after = cut.After });
             }
             foreach (var pair in plan.Remaining)

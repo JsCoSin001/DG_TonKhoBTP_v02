@@ -34,6 +34,8 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 Rows = r.RowEdits.OrderBy(x => x.OperationToken).ToArray(), Reels = r.ReelEdits.OrderBy(x => x.ReelId).ToArray() };
             object fingerprint = r.CutEdits.Count == 0 ? (object)payload : new { payload.Query, payload.Versions,
                 payload.Rows, payload.Reels, Cuts = r.CutEdits.OrderBy(x => x.OperationToken).ToArray() };
+            if (r.CutObservations.Count != 0)
+                fingerprint = new { Existing = fingerprint, Observations = r.CutObservations.OrderBy(x => x.OperationToken).ToArray() };
             using var hash = SHA256.Create();
             return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(ExecutionEditAudit.Json(fingerprint)))).Replace("-", "");
         }
@@ -53,17 +55,30 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
         }
         internal static ExecutionDetailSnapshot ValidateRequest(SQLiteConnection conn, SQLiteTransaction tx, ExecutionEditRequest r)
         {
-            var s = Load(conn, tx, r.Query);
+            var s = r.CutObservations.Count == 0 ? Load(conn, tx, r.Query) : LoadForEditor(conn, tx, r.Query);
             if (!s.EditingEnabled) throw new ExecutionEditException("plan", s.PlanStatus == "HUY" ?
                 "Kế hoạch đã hủy chỉ được xem." : "Kế hoạch không ở trạng thái cho phép chỉnh sửa.");
             if (!r.ExpectedVersions.TryGetValue("FACTORY", out long version) || version != s.Versions["FACTORY"])
                 throw new ExecutionEditException("version", "Dữ liệu đã thay đổi. Bản nháp được giữ lại; vui lòng đối chiếu dữ liệu mới.", true);
-            if (r.RowEdits.Count == 0 && r.ReelEdits.Count == 0 && r.CutEdits.Count == 0)
+            if (r.RowEdits.Count == 0 && r.ReelEdits.Count == 0 && r.CutEdits.Count == 0 && r.CutObservations.Count == 0)
                 throw new ExecutionEditException("request", "Chưa có thay đổi để lưu.");
             if (r.RowEdits.Select(x => x.OperationToken).Distinct().Count() != r.RowEdits.Count ||
                 r.ReelEdits.Select(x => x.ReelId).Distinct().Count() != r.ReelEdits.Count ||
-                r.CutEdits.Select(x => x.OperationToken).Distinct().Count() != r.CutEdits.Count)
+                r.CutEdits.Select(x => x.OperationToken).Distinct().Count() != r.CutEdits.Count ||
+                r.CutObservations.Select(x => x.OperationToken).Distinct().Count() != r.CutObservations.Count)
                 throw new ExecutionEditException("request", "Một đối tượng chỉ có một thay đổi trong lần lưu.");
+            foreach (var observation in r.CutObservations)
+            {
+                var row = s.ReelChainRows.SingleOrDefault(x => x.OperationToken == observation.OperationToken && x.Done);
+                if (row?.ReelId == null || !s.Reels.ContainsKey(row.ReelId.Value))
+                    throw new ExecutionEditException(observation.OperationToken, "Lần cắt không thuộc chuỗi cuộn đang xem.", true);
+                if (row.PlanStatus != "ACTIVE") throw new ExecutionEditException(row.RowKey, "Kế hoạch đã hủy chỉ được xem.");
+                if (string.IsNullOrWhiteSpace(observation.Note)) throw new ExecutionEditException(row.RowKey, "Vui lòng nhập lý do sửa trước khi lưu.");
+                if (r.ReelEdits.Any(x => x.ReelId == row.ReelId) ||
+                    r.CutEdits.Any(x => s.Rows.Any(z => z.OperationToken == x.OperationToken && z.ReelId == row.ReelId)) ||
+                    r.RowEdits.Any(x => x.Undo && s.Rows.Any(z => z.OperationToken == x.OperationToken && z.ReelId == row.ReelId)))
+                    throw new ExecutionEditException(row.RowKey, "Lưu đối chiếu thực tế riêng với hoàn tác hoặc điều chỉnh mốc cũ của cùng cuộn.");
+            }
             foreach (var edit in r.CutEdits)
             {
                 var row = s.Rows.SingleOrDefault(x => x.Kind == "CUT" && x.Done && x.OperationToken.Length > 0 && x.OperationToken == edit.OperationToken);
@@ -138,8 +153,8 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                         var retry = new ExecutionEditResult { Success = true, ChangedPlanIds = new List<long> { request.Query.PlanId } };
                         try { retry.NewSnapshot = LoadForEditor(conn, tx, request.Query); } catch (InvalidOperationException) { }
                         foreach (DataRow changed in Table(conn, tx, @"SELECT DISTINCT o.KeHoach_ID,o.TonCuonLe_ID FROM B2DieuChinhSuKien s
-                            JOIN B3ThaoTac o ON o.MaThaoTac=s.MaThaoTac WHERE s.MaLanLuu=@id AND s.LyDo=@reason",
-                            "@id", request.ChangeId.ToString("D"), "@reason", CutLengthReason).Rows)
+                            JOIN B3ThaoTac o ON o.MaThaoTac=s.MaThaoTac WHERE s.MaLanLuu=@id AND s.LyDo IN(@reason,@actual)",
+                            "@id", request.ChangeId.ToString("D"), "@reason", CutLengthReason, "@actual", ActualCutReason).Rows)
                         {
                             long planId = N(changed, "KeHoach_ID"), reelId = N(changed, "TonCuonLe_ID");
                             if (!retry.ChangedPlanIds.Contains(planId)) retry.ChangedPlanIds.Add(planId);
@@ -151,8 +166,15 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                     var context = UndoContext(conn, tx, s);
                     var undoPlan = ExecutionUndoPlanner.Build(request, context);
                     var cutPlan = PlanCutLengths(context, request.CutEdits, true);
+                    var reconciliation = BuildReconciliation(conn, tx, request, s);
+                    RequireValidReconciliation(reconciliation);
+                    if (request.CutObservations.Count > 0 && reconciliation.Cuts.Cuts.Count == 0 &&
+                        request.RowEdits.Count == 0 && request.ReelEdits.Count == 0 && request.CutEdits.Count == 0)
+                        throw new ExecutionEditException("request", "Các quan sát đã khớp dữ liệu; không có thay đổi để lưu.");
+                    var allCuts = MergeCutPlans(cutPlan, reconciliation.Cuts);
                     ValidateCutReservations(conn, tx, cutPlan);
-                    var effects = CaptureAffectedEntities(conn, tx, request, s, undoPlan, cutPlan);
+                    ValidateCutReservations(conn, tx, reconciliation.Cuts);
+                    var effects = CaptureAffectedEntities(conn, tx, request, s, undoPlan, allCuts);
                     Exec(conn, tx, @"INSERT INTO B2DieuChinhLanLuu
                         (MaLanLuu,DauVanTayYeuCau,KeHoach_ID,NguoiSua_ID,NguoiSua,KetQuaJson)
                         VALUES(@id,@hash,@plan,@actorId,@actor,@result)",
@@ -161,16 +183,17 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                         "@result", ExecutionEditAudit.Json(new { version = 1, plan_id = request.Query.PlanId, success = true }));
                     ApplyCorrections(conn, tx, request, s);
                     ApplyCutLengths(conn, tx, request, cutPlan);
+                    ApplyReconciliation(conn, tx, request, reconciliation);
                     ApplyUndo(conn, tx, request, undoPlan);
-                    ValidateInventory(conn, tx, s, request, undoPlan, cutPlan);
-                    CompleteBatchAudit(conn, tx, request, s.Versions, effects);
+                    ValidateInventory(conn, tx, s, request, undoPlan, allCuts);
+                    CompleteBatchAudit(conn, tx, request, s.Versions, effects, reconciliation);
                     // A conversion undo intentionally removes the generated partial's scope.
                     bool removedScope = request.Query.PartialReelId.HasValue && undoPlan.ReelRestores.Any(x =>
                         x.Remove && x.ReelId == request.Query.PartialReelId.Value);
                     var result = new ExecutionEditResult { Success = true, NewSnapshot = removedScope ? null : LoadForEditor(conn, tx, request.Query),
-                        ChangedPlanIds = cutPlan.Cuts.Select(x => x.Operation.PlanId).Append(request.Query.PlanId).Distinct().ToList(),
+                        ChangedPlanIds = allCuts.Cuts.Select(x => x.Operation.PlanId).Append(request.Query.PlanId).Distinct().ToList(),
                         ChangedReelIds = request.ReelEdits.Select(x => x.ReelId).Concat(undoPlan.ReelRestores.Select(x => x.ReelId))
-                            .Concat(cutPlan.Remaining.Keys).Distinct().ToList() };
+                            .Concat(allCuts.Remaining.Keys).Distinct().ToList() };
                     tx.Commit(); return result;
                 }
                 catch (ExecutionEditException ex) { return Error(ex.Key, ex.Message, ex.Conflict); }

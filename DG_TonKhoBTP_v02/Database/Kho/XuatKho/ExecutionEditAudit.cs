@@ -53,7 +53,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             return entities;
         }
         private static void CompleteBatchAudit(SQLiteConnection conn, SQLiteTransaction tx, ExecutionEditRequest request,
-            Dictionary<string, long> beforeVersions, List<ExecutionEntityTransition> effects)
+            Dictionary<string, long> beforeVersions, List<ExecutionEntityTransition> effects, ExecutionReconciliationPlan? reconciliation = null)
         {
             foreach (var effect in effects) effect.After = ReadEntity(conn, tx, effect);
             var afterVersions = Table(conn, tx, "SELECT Khoa,GiaTri FROM B3PhienBanDuLieu").Rows.Cast<DataRow>()
@@ -63,7 +63,8 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             Exec(conn, tx, "INSERT INTO B2DieuChinhKetQua(MaLanLuu,PhienBan,NoiDungJson) VALUES(@id,1,@body)",
                 "@id", request.ChangeId.ToString("D"), "@body", ExecutionEditAudit.Json(new {
                     version = 1, expected_versions = request.ExpectedVersions, before_versions = beforeVersions,
-                    after_versions = afterVersions, entity_effects = effects, events }));
+                    after_versions = afterVersions, entity_effects = effects, events,
+                    reconciliation_version = 1, observations = request.CutObservations, boundaries = reconciliation?.Boundaries }));
         }
     }
 

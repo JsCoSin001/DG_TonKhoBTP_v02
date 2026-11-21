@@ -72,8 +72,12 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 var context = UndoContext(conn, tx, snapshot);
                 var plan = ExecutionUndoPlanner.Build(request, context);
                 var cuts = PlanCutLengths(context, request.CutEdits, true);
+                var reconciliation = BuildReconciliation(conn, tx, request, snapshot);
+                if (!reconciliation.Preview.Valid)
+                    return new ExecutionEditPreview { Reconciliation = reconciliation.Preview, ErrorsByKey = reconciliation.Preview.ErrorsByKey };
+                cuts = MergeCutPlans(cuts, reconciliation.Cuts);
                 ValidateCutReservations(conn, tx, cuts);
-                var preview = new ExecutionEditPreview { Valid = true, UndoPlan = plan };
+                var preview = new ExecutionEditPreview { Valid = true, UndoPlan = plan, Reconciliation = reconciliation.Preview };
                 foreach (var restore in plan.ReelRestores)
                 {
                     string impact = restore.Remove ? "Hoàn trả 1 cuộn chẵn; gỡ cuộn lẻ phát sinh và đồng bộ QR/nhóm cắt." :

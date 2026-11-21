@@ -46,7 +46,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
         {
             if (query == null || query.PlanId <= 0 || query.ItemId <= 0 || query.SpecificationId.HasValue == query.PartialReelId.HasValue)
                 throw new InvalidOperationException("Phạm vi xem chi tiết không hợp lệ.");
-            var plan = Table(conn, tx, @"SELECT k.TrangThai FROM KeHoach k JOIN KeHoachHang h ON h.KeHoach_ID=k.id
+            var plan = Table(conn, tx, @"SELECT k.TrangThai,k.MaKeHoach FROM KeHoach k JOIN KeHoachHang h ON h.KeHoach_ID=k.id
                 WHERE k.id=@plan AND h.id=@item", "@plan", query.PlanId, "@item", query.ItemId);
             if (plan.Rows.Count != 1) throw new InvalidOperationException("Dòng không còn thuộc kế hoạch đang xem.");
             var s = new ExecutionDetailSnapshot { Query = query, PlanStatus = T(plan.Rows[0], "TrangThai") };
@@ -130,6 +130,11 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 s.Versions.Add(T(r, "Khoa"), N(r, "GiaTri"));
             foreach (DataRow r in Table(conn, tx, "SELECT user_id,username,is_active FROM users ORDER BY username COLLATE NOCASE").Rows)
                 s.Users.Add(new ExecutionPerformer { UserId = N(r, "user_id"), Username = T(r, "username"), IsActive = N(r, "is_active") == 1 });
+            foreach (var row in s.Rows)
+            {
+                row.PlanId = query.PlanId; row.PlanCode = T(plan.Rows[0], "MaKeHoach");
+                row.PlanStatus = s.PlanStatus; row.IsInRequestedScope = true;
+            }
             return s;
         }
         public static DataTable LoadAudit(long planId, long? reelId, string operationToken)

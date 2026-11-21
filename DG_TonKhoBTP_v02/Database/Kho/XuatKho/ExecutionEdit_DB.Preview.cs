@@ -51,6 +51,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                         PlanId = N(row, "KeHoach_ID"), PlanCode = T(row, "MaKeHoach"), Editor = T(row, "NguoiSua"), EditedAt = T(row, "ThoiGianSua") });
             }
             LoadCutCorrections(conn, tx, context);
+            LoadReconciliationChain(conn, tx, context);
             if (!includeUndoDetails) return context;
             foreach (var op in context.Operations.Where(x => x.Kind == "TAKE"))
             {

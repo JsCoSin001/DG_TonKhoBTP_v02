@@ -82,7 +82,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             var operations = context.Operations.Where(x => x.Kind == "CUT").ToDictionary(x => x.Token);
             if (operations.Count == 0) return;
             foreach (DataRow row in Table(conn, tx, @"SELECT DoiTuong_ID,MaThaoTac,TruocJson,SauJson FROM B2DieuChinhSuKien
-                WHERE Loai='DOI_MOC' AND DoiTuong='CUT' AND LyDo=@reason ORDER BY id", "@reason", CutLengthReason).Rows)
+                WHERE Loai='DOI_MOC' AND DoiTuong='CUT' AND LyDo IN(@reason,@actual) ORDER BY id", "@reason", CutLengthReason, "@actual", ActualCutReason).Rows)
             {
                 if (!operations.TryGetValue(T(row, "MaThaoTac"), out var op)) continue;
                 var prior = ExecutionEditAudit.Parse(T(row, "TruocJson"));

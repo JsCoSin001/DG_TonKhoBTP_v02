@@ -1,0 +1,70 @@
+using DG_TonKhoBTP_v02.Models.Kho.XuatKho;
+using System;
+using System.Data;
+using System.Data.SQLite;
+using System.Linq;
+
+namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
+{
+    internal static partial class ExecutionEdit_DB
+    {
+        private const string ActualCutReason = "CUT_ACTUAL";
+
+        private static void LoadReconciliationChain(SQLiteConnection conn, SQLiteTransaction tx, ExecutionUndoContext context)
+        {
+            foreach (var op in context.Operations.Where(x => x.Kind == "CUT" && x.ReelId.HasValue).OrderBy(x => x.Sequence))
+            {
+                if (!context.LiveCuts.TryGetValue(op.HistoryId, out var h)) continue;
+                var metadata = Table(conn, tx, @"SELECT k.id AS PlanId,k.MaKeHoach,k.TrangThai,n.id AS GroupId,
+                    c.id AS DetailId,c.ChieuDaiCanCat,p.MaBin AS SourceLabel FROM KeHoachCatChiTiet c
+                    JOIN KeHoachCatNhom n ON n.id=c.KeHoachCatNhom_ID JOIN KeHoachHang i ON i.id=n.KeHoachHang_ID
+                    JOIN KeHoach k ON k.id=i.KeHoach_ID JOIN TTCuonDay d ON d.id=@source
+                    JOIN TTNhapKhoTP nh ON nh.id=d.ThongTinNhapKho_ID JOIN TTThanhPham p ON p.id=nh.TTThanhPham_ID
+                    WHERE c.id=@detail", "@source", op.SourceId, "@detail", ExecutionEditAudit.Number(h, "KeHoachCatChiTiet_ID"));
+                if (metadata.Rows.Count != 1 || N(metadata.Rows[0], "PlanId") != op.PlanId)
+                    throw new ExecutionEditException(op.Token, "Nhóm/kế hoạch của lần cắt không khớp sổ gốc.");
+                var m = metadata.Rows[0];
+                int Number(string key) => checked((int)ExecutionEditAudit.Number(h, key));
+                var row = new ExecutionDetailRow {
+                    RowKey = "CUT:" + N(m, "DetailId"), Kind = "CUT", Done = true, Quantity = 1,
+                    PlanId = op.PlanId, PlanCode = T(m, "MaKeHoach"), PlanStatus = T(m, "TrangThai"),
+                    IsInRequestedScope = context.Snapshot.Rows.Any(x => x.OperationToken == op.Token),
+                    OperationToken = op.Token, HistoryId = op.HistoryId, ReelId = op.ReelId,
+                    DetailId = N(m, "DetailId"), GroupId = N(m, "GroupId"), CutSequence = op.Sequence,
+                    Length = checked((int)N(m, "ChieuDaiCanCat")), ActualCutLength = Number("ChieuDaiCat"),
+                    CutDirection = Number("HeSoChieu"), SourceId = op.SourceId, SourceLabel = T(m, "SourceLabel"),
+                    SourceKind = Convert.ToString(h["LoaiNguon"]) ?? "", RawQr = op.Qr,
+                    PerformerUsername = Convert.ToString(h["NguoiThucHien"]) ?? "",
+                    PerformedAt = h.TryGetValue("ThoiGianThucHien", out var at) ? Convert.ToString(at) ?? "" : "",
+                    BeforeStart = Number("SoDauTruoc"), BeforeEnd = Number("SoCuoiTruoc"),
+                    CutStart = Number("SoDauCat"), CutEnd = Number("SoCuoiCat"),
+                    AfterStart = Number("SoDauSau"), AfterEnd = Number("SoCuoiSau")
+                };
+                context.ChainRows.Add(row);
+                long reelId = op.ReelId!.Value;
+                if (!context.SourceLengths.ContainsKey(reelId))
+                {
+                    // Read the immutable first operation, never an already corrected or current stock length.
+                    var original = Table(conn, tx, "SELECT TruocJson FROM B3ThaoTac WHERE MaThaoTac=@token", "@token", op.Token);
+                    var before = ExecutionEditAudit.Parse(T(original.Rows[0], "TruocJson"));
+                    var reel = ExecutionEditAudit.Object(before, "reel");
+                    long length;
+                    if (reel != null) length = CutMarkers.Read(reel).Length;
+                    else
+                    {
+                        var source = Table(conn, tx, "SELECT ChieuDai_1cuon FROM TTCuonDay WHERE id=@id", "@id", op.SourceId);
+                        if (source.Rows.Count != 1) throw new ExecutionEditException(op.Token, "Thiếu nguồn cuộn chẵn.");
+                        length = N(source.Rows[0], "ChieuDai_1cuon");
+                    }
+                    if (length <= 0 || length > int.MaxValue) throw new ExecutionEditException(op.Token, "Chiều dài gốc của cuộn không hợp lệ.");
+                    context.SourceLengths.Add(reelId, length);
+                }
+            }
+            context.Snapshot.ReelChainRows = context.ChainRows.ToList();
+        }
+
+        private static ExecutionReconciliationPlan BuildReconciliation(SQLiteConnection conn, SQLiteTransaction tx,
+            ExecutionEditRequest request, ExecutionDetailSnapshot snapshot)
+            => ExecutionReconciliationPlanner.Build(UndoContext(conn, tx, snapshot), request.CutObservations);
+    }
+}

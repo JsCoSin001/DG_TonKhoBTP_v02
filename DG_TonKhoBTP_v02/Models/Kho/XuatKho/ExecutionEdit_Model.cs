@@ -18,6 +18,8 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
         public string PlanStatus { get; set; } = "";
         public bool EditingEnabled { get; set; }
         public List<ExecutionDetailRow> Rows { get; set; } = new List<ExecutionDetailRow>();
+        public List<ExecutionDetailRow> ReelChainRows { get; set; } = new List<ExecutionDetailRow>();
+        public Dictionary<long, ExecutionReelBalance> ReelBalances { get; set; } = new Dictionary<long, ExecutionReelBalance>();
         public Dictionary<long, ExecutionReelState> Reels { get; set; } = new Dictionary<long, ExecutionReelState>();
         public Dictionary<string, long> Versions { get; set; } = new Dictionary<string, long>();
         public List<ExecutionPerformer> Users { get; set; } = new List<ExecutionPerformer>();
@@ -32,6 +34,11 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
     }
     internal sealed class ExecutionDetailRow
     {
+        public long PlanId { get; set; }
+        public string PlanCode { get; set; } = "";
+        public string PlanStatus { get; set; } = "";
+        public bool IsInRequestedScope { get; set; }
+        public ExecutionDetailRow Copy() => (ExecutionDetailRow)MemberwiseClone();
         public string RowKey { get; set; } = "";
         public string Kind { get; set; } = "";
         public string OperationToken { get; set; } = "";
@@ -97,6 +104,7 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
         public List<ExecutionRowEdit> RowEdits { get; set; } = new List<ExecutionRowEdit>();
         public List<ReelMarkerEdit> ReelEdits { get; set; } = new List<ReelMarkerEdit>();
         public List<CutLengthEdit> CutEdits { get; set; } = new List<CutLengthEdit>();
+        public List<ExecutionCutObservation> CutObservations { get; set; } = new List<ExecutionCutObservation>();
     }
     internal sealed class CutLengthEdit
     {
@@ -150,6 +158,8 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
     }
     internal sealed class ExecutionUndoContext
     {
+        public List<ExecutionDetailRow> ChainRows { get; set; } = new List<ExecutionDetailRow>();
+        public Dictionary<long, long> SourceLengths { get; set; } = new Dictionary<long, long>();
         public ExecutionDetailSnapshot Snapshot { get; set; } = null!;
         public List<ExecutionOperation> Operations { get; set; } = new List<ExecutionOperation>();
         public Dictionary<long, Dictionary<string, object>> CurrentReels { get; set; } = new Dictionary<long, Dictionary<string, object>>();
@@ -178,6 +188,7 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
     }
     internal sealed class ExecutionEditPreview
     {
+        public ExecutionReconciliationPreview? Reconciliation { get; set; }
         public bool Valid { get; set; }
         public Dictionary<string, string> ErrorsByKey { get; set; } = new Dictionary<string, string>();
         public ExecutionUndoPlan UndoPlan { get; set; } = new ExecutionUndoPlan();

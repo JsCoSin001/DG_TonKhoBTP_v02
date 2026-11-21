@@ -271,7 +271,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             return CutMarkers.Replay(original, adjusted, current, key);
         }
 
-        private static string? DescribeNumberingChange(CutMarkers before, CutMarkers after)
+        internal static string? DescribeNumberingChange(CutMarkers before, CutMarkers after)
         {
             if (before.Equals(after)) return null;
             var changed = new List<string>();

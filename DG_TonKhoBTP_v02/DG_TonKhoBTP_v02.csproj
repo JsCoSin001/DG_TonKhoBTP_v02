@@ -137,6 +137,8 @@
   <ItemGroup>
     <Compile Include="Database\SanXuat\MonthyReport_DB.cs" />
     <Compile Include="Models\Kho\XuatKho\ExecutionEdit_Model.cs" />
+    <Compile Include="Models\Kho\XuatKho\ExecutionReconciliation_Model.cs" />
+    <Compile Include="Database\Kho\XuatKho\ExecutionReconciliationPlanner.cs" />
     <Compile Include="Database\Kho\XuatKho\ExecutionEditAudit.cs" />
     <Compile Include="Database\Kho\XuatKho\ExecutionEdit_DB.cs" />
     <Compile Include="Database\Kho\XuatKho\ExecutionEdit_DB.Save.cs" />

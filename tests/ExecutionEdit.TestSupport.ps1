@@ -90,3 +90,36 @@ function New-EEReconciliationFixture {
         return $path
     } catch {Close-ExecutionEditFixture $path;throw}
 }
+function Add-EEObservation($request,[string]$token,[int]$length,[int]$afterStart,[int]$afterEnd,[int]$direction=1,[bool]$confirmNumbering=$false) {
+    $o=New-EEObject 'ExecutionCutObservation'
+    $o.OperationToken=$token;$o.ActualLength=$length;$o.AfterStart=$afterStart;$o.AfterEnd=$afterEnd
+    $o.CutDirection=$direction;$o.Confirmed=$true;$o.ConfirmNumberingChange=$confirmNumbering;$o.Note='Physical reel checked'
+    $request.CutObservations.Add($o)
+}
+function Invoke-EEReconciliationPlanner($context,$observations) {
+    $type=$script:EEAssembly.GetType('DG_TonKhoBTP_v02.Database.Kho.XuatKho.ExecutionReconciliationPlanner',$true)
+    return $type.GetMethod('Build',[Reflection.BindingFlags]'Public,Static').Invoke($null,@($context,$observations))
+}
+function New-EEReconciliationContext([int[]]$RecordedLengths=@(100,50),[int[]]$PlannedLengths=@(100,50),[int]$SourceLength=500) {
+    $c=New-EEObject 'ExecutionUndoContext';$c.Snapshot=New-EEObject 'ExecutionDetailSnapshot'
+    $c.SourceLengths.Add([long]70,[long]$SourceLength)
+    $end=$SourceLength
+    for($i=0;$i -lt $RecordedLengths.Count;$i++) {
+        $id=[long]($i+1);$token=if($i -eq 0){'11111111-1111-4111-8111-111111111111'}elseif($i -eq 1){'22222222-2222-4222-8222-222222222222'}else{'33333333-3333-4333-8333-333333333333'}
+        $r=New-EEObject 'ExecutionDetailRow';$r.RowKey='CUT:'+($i+60);$r.Kind='CUT';$r.Done=$true;$r.PlanId=1;$r.PlanCode='KH-TEST';$r.PlanStatus='ACTIVE';$r.IsInRequestedScope=$true
+        $r.ReelId=70;$r.HistoryId=$id;$r.DetailId=$i+60;$r.OperationToken=$token;$r.CutSequence=$id;$r.Length=$PlannedLengths[$i];$r.ActualCutLength=$RecordedLengths[$i];$r.CutDirection=1
+        $r.BeforeStart=0;$r.BeforeEnd=$end;$r.CutStart=$end;$r.CutEnd=$end-$RecordedLengths[$i];$r.AfterStart=0;$r.AfterEnd=$r.CutEnd
+        $c.ChainRows.Add($r);$c.Snapshot.Rows.Add($r)
+        $h=New-Object 'Collections.Generic.Dictionary[string,object]'
+        foreach($p in @{id=$id;KeHoachCatChiTiet_ID=($i+60);TonCuonLe_ID=70;LoaiNguon='CUON_LE';ChieuDaiCat=$RecordedLengths[$i];SoDauTruoc=0;SoCuoiTruoc=$end;SoDauCat=$end;SoCuoiCat=$r.CutEnd;SoDauSau=0;SoCuoiSau=$r.AfterEnd;HeSoChieu=1;DieuChinhThongSo=$null;NguoiThucHien='worker'}.GetEnumerator()){$h.Add($p.Key,$p.Value)}
+        $before=New-Object 'Collections.Generic.Dictionary[string,object]';$after=New-Object 'Collections.Generic.Dictionary[string,object]'
+        foreach($p in @{id=70;SoDau=0;SoCuoi=$end;TrangThai='ACTIVE';TTCuonDay_ID=31;TTThanhPham_ID=10;MaCuon='LE-001'}.GetEnumerator()){$before.Add($p.Key,$p.Value)}
+        foreach($p in $before.GetEnumerator()){$after.Add($p.Key,$p.Value)}
+        $after['SoCuoi']=$r.AfterEnd;if($r.AfterEnd -eq 0){$after['TrangThai']='HET'}
+        $op=New-EEObject 'ExecutionOperation';$op.Token=$token;$op.Sequence=$id;$op.Kind='CUT';$op.HistoryId=$id;$op.PlanId=1;$op.ReelId=70;$op.SourceId=31
+        $op.Before.Add('version',1);$op.Before.Add('reel',$before);$op.After.Add('version',1);$op.After.Add('reel',$after);$op.After.Add('history',$h)
+        $c.Operations.Add($op);$c.LiveCuts.Add($id,$h);$c.PlannedCutLengths.Add($id,$PlannedLengths[$i]);$end=$r.AfterEnd
+    }
+    $c.CurrentReels.Add([long]70,$after)
+    return $c
+}

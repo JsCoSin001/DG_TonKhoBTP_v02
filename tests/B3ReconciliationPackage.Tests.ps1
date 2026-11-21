@@ -14,5 +14,7 @@ try {
     }
 } finally {$archive.Dispose()}
 $expected=(Get-Content (Join-Path $PSScriptRoot '../artifacts/CatDay_DG-reconciliation.zip.sha256')).Split(' ')[0]
-if((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected){throw 'ZIP checksum mismatch'}
+$stream=[IO.File]::OpenRead($zip);$hash=[Security.Cryptography.SHA256]::Create()
+try {$actual=[BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-','')} finally {$hash.Dispose();$stream.Dispose()}
+if($actual -ne $expected){throw 'ZIP checksum mismatch'}
 Write-Output "PASS: safe B3 source ZIP, $($manifest.files.Count) files and verified SHA256"

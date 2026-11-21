@@ -18,6 +18,10 @@ foreach($directory in $roots){
     if(Test-Path -LiteralPath $path){foreach($file in Get-ChildItem -LiteralPath $path -File -Recurse){$files.Add($file)}}
 }
 function RelativeName($file){return $file.FullName.Substring($source.Length+1).Replace('\','/')}
+function SourceHash([string]$path){
+    $stream=[IO.File]::OpenRead($path);$hash=[Security.Cryptography.SHA256]::Create()
+    try {return [BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-','')} finally {$hash.Dispose();$stream.Dispose()}
+}
 function AllowedName([string]$name){
     return $name -notmatch '(^|/)(\.env[^/]*|vendor|node_modules|storage|cache|\.git)(/|$)|\.(db|sqlite|sqlite3|pem|key|pfx|log)$|(^|/)\.\.(/|$)' -and
         $name -notmatch '(^|/)(auth\.json|hot|\.phpunit[^/]*|Thumbs\.db)$'
@@ -33,7 +37,7 @@ try {
         if($file.Attributes -band [IO.FileAttributes]::ReparsePoint){throw "Linked source is not permitted: $($file.FullName)"}
         $name=RelativeName $file
         $entry=[IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$file.FullName,$name,[IO.Compression.CompressionLevel]::Optimal)
-        $manifest.Add([ordered]@{path=$name;bytes=$file.Length;sha256=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash})
+        $manifest.Add([ordered]@{path=$name;bytes=$file.Length;sha256=(SourceHash $file.FullName)})
     }
 } finally {$archive.Dispose()}
 # Reopen and hash every entry, so the manifest verifies the actual ZIP bytes.
@@ -49,7 +53,7 @@ try {
 } finally {$archive.Dispose()}
 $body=[ordered]@{source='integrations/B3';files=@($manifest.ToArray())}|ConvertTo-Json -Depth 5
 [IO.File]::WriteAllText($manifestPath,$body,(New-Object Text.UTF8Encoding($false)))
-$zipHash=(Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash
+$zipHash=SourceHash $zipPath
 [IO.File]::WriteAllText(($zipPath+'.sha256'),($zipHash+'  '+[IO.Path]::GetFileName($zipPath)+[Environment]::NewLine),(New-Object Text.UTF8Encoding($false)))
 Write-Output "B3 source package: $zipPath ($($manifest.Count) files)"
 Write-Output "SHA256: $zipHash"

@@ -28,7 +28,9 @@ class PlanWorklistService
                     $extra=[
                         'work_id'=>'cut-detail-'.$detail['id'],
                         'group_id'=>$g['id'],'detail_id'=>$detail['id'],
-                        'chieu_dai_lay'=>(int)$detail['ChieuDaiCanCat'],
+                        'planned_length'=>(int)$detail['ChieuDaiCanCat'],
+                        'actual_length'=>$completed?($detail['actual_length']??null):null,
+                        'chieu_dai_lay'=>$completed?($detail['actual_length']??(int)$detail['ChieuDaiCanCat']):(int)$detail['ChieuDaiCanCat'],
                         'so_cuon_cat_le'=>1,'completed'=>$completed,
                     ];
                     if($partialId!==null){

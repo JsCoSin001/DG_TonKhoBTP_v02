@@ -22,9 +22,10 @@ class WorklistPageRepository
             : 'progress_rank, ten_san_pham COLLATE b3_product, ma_ke_hoach COLLATE b3_plan, row_kind, row_id';
         $details = $completed
             ? 'D.MaQuetThucTe AS lot, D.SoDauTruoc AS before_start, D.SoCuoiTruoc AS before_end,
-               D.SoDauCat AS cut_start, D.SoCuoiCat AS cut_end, D.SoDauSau AS after_start, D.SoCuoiSau AS after_end'
+               D.SoDauCat AS cut_start, D.SoCuoiCat AS cut_end, D.SoDauSau AS after_start, D.SoCuoiSau AS after_end,
+               D.ChieuDaiCat AS actual_length'
             : 'D.MaCuon AS lot, D.SoDau AS before_start, D.SoCuoi AS before_end,
-               NULL AS cut_start, NULL AS cut_end, NULL AS after_start, NULL AS after_end';
+               NULL AS cut_start, NULL AS cut_end, NULL AS after_start, NULL AS after_end, NULL AS actual_length';
         $join = $completed ? 'LichSuCat AS D ON D.id = R.history_id' : 'TonCuonLe AS D ON D.id = R.partial_id';
         $sql = $this->workRows($completed, $planId !== null).<<<SQL
             , totals AS (
@@ -125,7 +126,9 @@ class WorklistPageRepository
             'completed' => $completed,
             'so_luong_cuon' => $row->so_luong_cuon,
             'so_cuon_cat_le' => $row->so_cuon_cat_le,
-            'chieu_dai_lay' => $row->chieu_dai_lay,
+            'planned_length' => (int)$row->chieu_dai_lay,
+            'actual_length' => $whole || !$completed ? null : (int)$row->actual_length,
+            'chieu_dai_lay' => $whole || !$completed ? (int)$row->chieu_dai_lay : (int)$row->actual_length,
             'so_truoc_cat' => $this->pair($row->before_start, $row->before_end),
             'so_da_cat' => $this->pair($row->cut_start, $row->cut_end),
             'so_con_lai' => $this->pair($row->after_start, $row->after_end),

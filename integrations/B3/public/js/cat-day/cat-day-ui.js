@@ -465,7 +465,7 @@ function renderTable(completed=false){
         return `<tr><td class="text-end">${(page-1)*PAGE_SIZE+index+1}</td><td>${esc(row.ma_ke_hoach)}</td><td>${esc(row.ten_san_pham)}</td>
             <td><span class="b3-lot-value"></span></td><td>${statusBadge(row)}</td>
             <td class="text-end">${esc(fmt(row.so_luong_cuon))}</td><td class="text-end">${esc(fmt(row.so_cuon_cat_le))}</td>
-            <td class="text-end">${esc(fmt(row.chieu_dai_lay))}</td><td class="text-end">${esc(markerPair(row.so_truoc_cat))}</td>
+            <td class="text-end">${esc(fmt(row.planned_length??row.chieu_dai_lay))}</td><td class="text-end">${esc(fmt(row.actual_length))}</td><td class="text-end">${esc(markerPair(row.so_truoc_cat))}</td>
             <td class="text-end">${esc(markerPair(row.so_da_cat))}</td><td class="text-end">${esc(markerPair(row.so_con_lai))}</td></tr>`;
     }).join('');
     if(rows.some(row=>row.lot)){
@@ -588,14 +588,13 @@ function chooseContext(ctx){
     if(state.cutSession?.active)return;
     state.cutSession=null;
     state.context=ctx;state.action=null;state.groupId=null;state.detailId=null;
-    const partial=state.scan?.source?.source_type==='CUON_LE'?state.scan.source.partial:null;
-    state.endValue=partial?String(partial.SoCuoi):'';
-    state.direction=partial?(Number(partial.SoDau)<Number(partial.SoCuoi)?1:-1):'';
+    state.endValue='';state.direction='';
     state.cutParametersConfirmed=false;
     if(!ctx)return;
     const actions=ctx.available_actions||[];state.action=actions.length===1?actions[0]:null;
     state.groupId=ctx.groups?.length===1?ctx.groups[0].id:null;
     state.detailId=currentGroup()?.details?.find(d=>!Number(d.done)&&d.selectable!==false)?.id||null;
+    if(state.action?.startsWith('CUT_'))startCanonicalSession();
 }
 function bindResultPage(){
     $('#b3-result-back')?.addEventListener('click',()=>closeResultPage());
@@ -606,7 +605,6 @@ function bindResultPage(){
     $$('[data-b3-tab]').forEach(b=>b.addEventListener('click',()=>{
         if(saveInProgress||state.cutSession?.active)return;
         state.action=b.dataset.b3Tab==='whole'?'TAKE_WHOLE_REEL':(state.scan?.source?.source_type==='CUON_LE'?'CUT_PARTIAL_REEL':'CUT_FULL_REEL');
-        if(state.action!=='TAKE_WHOLE_REEL')state.cutParametersConfirmed=false;
         renderResultPage();
     }));
     $('#b3-save-action')?.addEventListener('click',saveAction);
@@ -740,22 +738,27 @@ function cutSourceLength(src){
         ?Math.abs(Number(src.partial.SoCuoi)-Number(src.partial.SoDau))
         :Number(src.chieu_dai_1cuon||state.context?.item?.standard_length||0);
 }
-function cutSettingsError(endText,directionText,src){
-    if(String(endText).trim()==='')return {field:'b3-end-value-input',message:'Vui lòng nhập số cuối.'};
-    const end=Number(endText),direction=Number(directionText);
-    if(!Number.isSafeInteger(end)||end<0)return {field:'b3-end-value-input',message:'Số cuối phải là số nguyên lớn hơn hoặc bằng 0.'};
-    if(![1,-1].includes(direction))return {field:'b3-direction-select',message:'Vui lòng chọn chiều thuận hoặc chiều nghịch.'};
-    const length=cutSourceLength(src);
-    if(!Number.isSafeInteger(length)||length<=0)return {field:'b3-end-value-input',message:'Không xác định được chiều dài cuộn. Vui lòng quét lại.'};
-    if(end-direction*length<0)return {field:'b3-end-value-input',message:'Số đầu không được nhỏ hơn 0. Vui lòng kiểm tra số cuối và chiều cuộn.'};
-    return null;
+function canonicalError(){
+    const p=state.scan?.parameters;
+    return !p||!Number.isSafeInteger(p.start)||p.start<0||!Number.isSafeInteger(p.end)||p.end<0
+        ||![1,-1].includes(p.direction)||p.length!==Math.abs(p.end-p.start)||p.length<=0;
+}
+function startCanonicalSession(){
+    const p=state.scan?.parameters,src=state.scan?.source;
+    if(!src||!state.context)return;
+    state.endValue=p?String(p.end):'';state.direction=p?.direction??'';
+    state.cutParametersConfirmed=!canonicalError();
+    const shortage=Number(state.scan.reservation_shortage||0);
+    state.cutSession={active:true,rawQr:src.raw_qr,planId:state.context.plan.id,itemId:state.context.item.id,
+        groupId:state.groupId,partialId:src.ton_cuon_le_id??null,cutsSaved:0,countedTokens:[],pending:null,
+        currentStart:p?.start,currentEnd:p?.end,remainingLength:p?.length,
+        blocked:shortage>0||canonicalError(),retryAllowed:false,lastSaved:null,
+        message:shortage>0?`Cuộn thiếu ${shortage} m so với số mét đã đặt trước. Vui lòng điều chỉnh kế hoạch trước khi cắt tiếp.`
+            :canonicalError()?'Chưa có thông số cuộn hợp lệ từ máy chủ. Vui lòng tải lại dữ liệu.':''};
 }
 function renderCut(host,ctx,src){
     const reelOpen=host.querySelector?.('.b3-reel-details')?.open??false;
-    if(!state.cutParametersConfirmed){
-        host.innerHTML='<section class="b3-operation-panel b3-first-cut-waiting" aria-hidden="true"></section>';
-        $('#b3-save-action').disabled=true;showCutSettingsDialog();return;
-    }
+    if(!state.cutSession)startCanonicalSession();
     const session=state.cutSession;
     const groups=session?.groupId?(ctx.groups||[]).filter(g=>String(g.id)===String(session.groupId)):(ctx.groups||[]);
     if(groups.length>1&&!state.groupId){
@@ -771,9 +774,9 @@ function renderCut(host,ctx,src){
     const detail=group.details.find(d=>String(d.id)===String(state.detailId));
     const groupSelect=groups.length>1?'<label class="b3-input-block"><span>Nhóm cần thực hiện</span><select id="b3-group-select" class="form-select app-control">'+groups.map(g=>'<option value="'+esc(g.id)+'" '+(String(g.id)===String(state.groupId)?'selected':'')+'>'+esc(g.details.filter(d=>!Number(d.done)).map(d=>d.ChieuDaiCanCat).join(';'))+'</option>').join('')+'</select></label>':'';
     const detailSelect='<label class="b3-input-block"><span>Chiều dài cần cắt</span><select id="b3-cut-detail-select" class="form-select app-control">'+group.details.map(d=>'<option value="'+esc(d.id)+'" '+(String(d.id)===String(state.detailId)?'selected':'')+' '+(Number(d.done)||d.selectable===false?'disabled':'')+'>'+esc(d.ChieuDaiCanCat)+' m'+(Number(d.done)?' · Đã thực hiện':d.selectable===false?' · Không đủ chiều dài':'')+'</option>').join('')+'</select></label>';
-    host.innerHTML='<section class="b3-operation-panel"><div class="b3-operation-heading"><span class="b3-operation-kicker">CẮT LẺ</span><h3>'+esc(ctx.item.product_name)+'</h3></div>'+cutSessionSummary(src,reelOpen)+'<div class="b3-cut-layout"><div class="b3-cut-main">'+groupSelect+detailSelect+'<div id="b3-cut-preview">'+(detail?previewHtml(src,detail):'')+'</div></div><aside class="b3-cut-side"><section class="b3-detail-list"><h4>Các đoạn trong nhóm</h4><ul>'+group.details.map(d=>'<li class="b3-detail-row '+(Number(d.done)?'is-done':String(d.id)===String(state.detailId)?'is-selected':'')+'"><span>'+(Number(d.done)?'✓':'•')+'</span><span>'+esc(d.ChieuDaiCanCat)+' m</span><small>'+(Number(d.done)?'Đã thực hiện':d.selectable===false?'Không đủ chiều dài':'Chưa thực hiện')+'</small></li>').join('')+'</ul></section></aside></div></section>';
+    host.innerHTML='<section class="b3-operation-panel"><div class="b3-operation-heading"><span class="b3-operation-kicker">CẮT LẺ</span><h3>'+esc(ctx.item.product_name)+'</h3></div>'+cutSessionSummary(src,reelOpen)+'<div class="b3-cut-layout"><div class="b3-cut-main">'+groupSelect+detailSelect+'<div id="b3-cut-preview">'+(detail?previewHtml(src,detail):'')+'</div></div><aside class="b3-cut-side"><section class="b3-detail-list"><h4>Các đoạn trong nhóm</h4><ul>'+group.details.map(d=>'<li class="b3-detail-row '+(Number(d.done)?'is-done':String(d.id)===String(state.detailId)?'is-selected':'')+'"><span>'+(Number(d.done)?'✓':'•')+'</span><span>Kế hoạch: '+esc(d.ChieuDaiCanCat)+' m'+(Number(d.done)?' · Thực tế: '+esc(d.actual_length??d.ChieuDaiCanCat)+' m':'')+'</span><small>'+(Number(d.done)?'Đã thực hiện':d.selectable===false?'Không đủ chiều dài':'Chưa thực hiện')+'</small></li>').join('')+'</ul></section></aside></div></section>';
     const preview=detail?Number(state.endValue)-Number(state.direction)*Number(detail.ChieuDaiCanCat):-1;
-    $('#b3-save-action').disabled=saveInProgress||!!session?.blocked||!detail||preview<0||!!cutSettingsError(state.endValue,state.direction,src);
+    $('#b3-save-action').disabled=saveInProgress||!!session?.blocked||!detail||preview<0||!!canonicalError();
     $('#b3-cut-recover')?.addEventListener('click',recoverCutSession);
     $('#b3-cut-retry')?.addEventListener('click',()=>saveCutSession(true));
     if($('#b3-cut-detail-select'))$('#b3-cut-detail-select').disabled=saveInProgress||!!session?.blocked;
@@ -813,56 +816,6 @@ function closeDecisionOverlay(){
     dialog?.remove();
     const page=$('#b3-result-page');if(page){page.inert=false;page.classList.remove('b3-decision-active');}
 }
-function showCutSettingsDialog(){
-    if($('#b3-cut-settings-dialog'))return;
-    const src=state.scan?.source;if(!src)return;
-    const initialEnd=String(state.endValue),initialDirection=String(state.direction);
-    const overlay=document.createElement('div');
-    overlay.id='b3-cut-settings-dialog';overlay.className='b3-decision-overlay is-visible';
-    overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');
-    overlay.setAttribute('aria-labelledby','b3-cut-settings-title');
-    overlay.innerHTML='<section class="b3-decision-card b3-cut-settings-card"><header class="b3-cut-settings-header"><h2 id="b3-cut-settings-title">Xác nhận thông số cuộn</h2><button id="b3-cut-settings-close" type="button" class="b3-cut-settings-close" aria-label="Hủy và quét lại">×</button></header><form id="b3-cut-settings-form" novalidate><label class="b3-input-block"><span>Số cuối</span><input id="b3-end-value-input" type="number" inputmode="numeric" min="0" step="1" required class="form-control app-control" value="'+esc(initialEnd)+'" aria-describedby="b3-cut-settings-error"><small id="b3-cut-settings-error" class="b3-cut-settings-error text-danger" role="alert" hidden></small></label><label class="b3-input-block"><span>Chiều</span><select id="b3-direction-select" required class="form-select app-control"><option value="">Chọn chiều...</option><option value="1" '+(initialDirection==='1'?'selected':'')+'>Chiều thuận</option><option value="-1" '+(initialDirection==='-1'?'selected':'')+'>Chiều nghịch</option></select></label><p id="b3-cut-settings-preview" class="b3-inline-note" role="status" hidden></p><button id="b3-cut-settings-confirm" type="submit" class="btn btn-primary app-primary-button">Xác nhận</button></form></section>';
-    document.body.appendChild(overlay);
-    fitResultViewport();
-    const page=$('#b3-result-page');if(page){page.inert=true;page.classList.add('b3-decision-active');}
-    const endInput=$('#b3-end-value-input'),directionInput=$('#b3-direction-select');
-    const confirm=$('#b3-cut-settings-confirm'),errorHost=$('#b3-cut-settings-error');
-    const updateLabel=()=>{
-        confirm.textContent=endInput.value!==initialEnd||directionInput.value!==initialDirection?'Cập nhật':'Xác nhận';
-        errorHost.hidden=true;endInput.removeAttribute('aria-invalid');directionInput.removeAttribute('aria-invalid');
-        const preview=$('#b3-cut-settings-preview');
-        const ready=endInput.value.trim()!==''&&[1,-1].includes(Number(directionInput.value));
-        const error=ready?cutSettingsError(endInput.value,directionInput.value,src):null;
-        preview.hidden=!ready||!!error;
-        if(ready&&!error)preview.textContent='Số đầu - Số cuối: '+(Number(endInput.value)-Number(directionInput.value)*cutSourceLength(src))+' - '+Number(endInput.value);
-        if(error){errorHost.textContent=error.message;errorHost.hidden=false;$('#'+error.field).setAttribute('aria-invalid','true');}
-    };
-    endInput.addEventListener('input',updateLabel);directionInput.addEventListener('change',updateLabel);
-    updateLabel();
-    $('#b3-cut-settings-form').addEventListener('submit',event=>{
-        event.preventDefault();
-        const error=cutSettingsError(endInput.value,directionInput.value,src);
-        if(error){errorHost.textContent=error.message;errorHost.hidden=false;const field=$('#'+error.field);field.setAttribute('aria-invalid','true');field.focus();return;}
-        state.endValue=endInput.value;state.direction=Number(directionInput.value);state.cutParametersConfirmed=true;
-        state.cutSession={active:true,rawQr:state.scan.source.raw_qr,planId:state.context.plan.id,itemId:state.context.item.id,
-            groupId:state.groupId,partialId:src.ton_cuon_le_id??null,cutsSaved:0,countedTokens:[],pending:null,
-            blocked:false,retryAllowed:false,lastSaved:null,message:''};
-        updateQrControls();
-        closeDecisionOverlay();renderResultPage();resumeResultContent();
-    });
-    const cancel=async()=>{closeResultPage();await openScanner();};
-    $('#b3-cut-settings-close').onclick=cancel;
-    overlay.addEventListener('keydown',event=>{
-        if(event.key==='Escape'){event.preventDefault();event.stopPropagation();cancel();return;}
-        if(event.key==='Tab'){
-            const controls=Array.from(overlay.querySelectorAll('button,input,select')).filter(element=>!element.disabled);
-            const index=controls.indexOf(document.activeElement);
-            event.preventDefault();controls[(index+(event.shiftKey?-1:1)+controls.length)%controls.length]?.focus();
-        }
-    });
-    endInput.focus();
-}
-
 function cutSessionSummary(src,open=false){
     const session=state.cutSession;if(!session)return '';
     const length=session.remainingLength??cutSourceLength(src);
@@ -898,9 +851,13 @@ function applyCutState(session,fresh,allowFull=false){
     session.remainingLength=fresh.remaining_length;
     session.pending=null;session.blocked=false;session.retryAllowed=false;session.message='';
     state.scan={...state.scan,source:src,source_version:fresh.source_version,operation_token:fresh.operation_token,
+        parameters:fresh.parameters,reservation_shortage:fresh.reservation_shortage||0,
         candidate_contexts:[ctx],selected_context:ctx};
     state.context={...ctx,groups:[group]};state.groupId=session.groupId;state.detailId=null;
     state.action=src.source_type==='CUON_LE'?'CUT_PARTIAL_REEL':'CUT_FULL_REEL';state.cutParametersConfirmed=true;
+    if(fresh.reservation_shortage>0){
+        session.blocked=true;session.message=fresh.end_reason;renderResultPage();return false;
+    }
     if(!fresh.active){
         const message=(fresh.end_reason||'Không còn đoạn cắt phù hợp trong nhóm.')+' Còn lại: '+fresh.remaining_length+' m.';
         closeResultPage({force:true});alertUser('success',message);return false;
@@ -948,12 +905,11 @@ async function saveCutSession(retry=false){
     else{
         const detail=currentGroup()?.details.find(d=>String(d.id)===String(state.detailId)&&!Number(d.done)&&d.selectable!==false);
         if(!detail||!state.scan.source_version){alertUser('danger','Dữ liệu cuộn chưa sẵn sàng. Vui lòng tải lại hoặc quét lại QR.');return;}
-        const error=cutSettingsError(state.endValue,state.direction,state.scan.source);
-        if(error){alertUser('danger',error.message);return;}
+        const error=canonicalError();
+        if(error){alertUser('danger','Chưa có thông số cuộn hợp lệ. Vui lòng tải lại dữ liệu.');return;}
         payload={raw_qr:session.rawQr,ke_hoach_id:session.planId,ke_hoach_hang_id:session.itemId,
             group_id:session.groupId,detail_id:state.detailId,operation_token:state.scan.operation_token,
             source_version:state.scan.source_version,expected_cut_length:Number(detail.ChieuDaiCanCat)};
-        if(session.cutsSaved===0){payload.end_value=Number(state.endValue);payload.direction=Number(state.direction);}
     }
     session.pending={payload,status:'pending'};session.blocked=true;session.retryAllowed=false;
     const version=scanResolveVersion;saveInProgress=true;setResultSaving(true);

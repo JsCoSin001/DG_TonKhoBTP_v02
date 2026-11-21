@@ -9,7 +9,8 @@
                 <th scope="col">Tình trạng</th>
                 <th scope="col" class="text-end">SL cuộn chẵn</th>
                 <th scope="col" class="text-end">SL cắt lẻ</th>
-                <th scope="col" class="text-end">Chiều dài lấy</th>
+                <th scope="col" class="text-end">Kế hoạch (m)</th>
+                <th scope="col" class="text-end">Thực tế (m)</th>
                 <th scope="col" class="text-end">Số trước cắt</th>
                 <th scope="col" class="text-end">Số đã cắt</th>
                 <th scope="col" class="text-end">Số còn lại</th>

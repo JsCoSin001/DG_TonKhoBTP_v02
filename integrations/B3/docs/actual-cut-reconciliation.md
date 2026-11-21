@@ -6,6 +6,8 @@ Sau quét QR, thông số cuộn ở B3 chỉ xem. Cuộn mới dùng 0–chiề
 
 Phiên B3 trước khi B2 sửa bị từ chối với `SOURCE_STATE_CHANGED` (409): chọn **Tải lại dữ liệu** trước khi tiếp tục. Lỗi mạng sau khi lưu cần đọc lại giao dịch, giữ nguyên token khi thử lại; không cắt thêm khi chưa rõ kết quả lần trước.
 
+Sau khi B2 đã điều chỉnh mốc/chiều dài hoặc hoàn tác nguồn cuộn, một yêu cầu cắt mới bắt buộc gửi `source_version` từ lần quét/đọc lại mới nhất, kể cả khi mốc đã đổi rồi trở về giá trị cũ. Payload không có phiên bản chỉ còn được chấp nhận cho nguồn chưa được B2 điều chỉnh. Đọc lại giao dịch đã lưu bằng token cũ vẫn hoạt động.
+
 Nếu tồn thực tế 330 m trong khi đã đặt trước 340 m, B2 vẫn lưu sự thật. B3 báo thiếu 10 m và khóa cắt với `RESERVATION_SHORTAGE` (409). Điều chỉnh kế hoạch tại B2 rồi tải lại dữ liệu B3; trạng thái khả dụng tự tính lại. Không sửa mốc ở B3 để tăng tồn.
 
 Danh sách công việc có **Kế hoạch (m)** và **Thực tế (m)**. Mốc đã cắt lấy từ lịch sử hiệu lực sau điều chỉnh. Tiến độ vẫn dựa trên đoạn đã thực hiện, không tự tạo phần chờ do thực tế ngắn hơn kế hoạch.

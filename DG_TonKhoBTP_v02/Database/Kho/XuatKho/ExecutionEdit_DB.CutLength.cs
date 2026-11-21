@@ -261,7 +261,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             return plan;
         }
 
-        private static CutMarkers ReplayCutNumbering(CutMarkers original, CutMarkers adjusted, CutMarkers current, string key)
+        internal static CutMarkers ReplayCutNumbering(CutMarkers original, CutMarkers adjusted, CutMarkers current, string key)
         {
             // A recorded pre-cut direction is a choice of end, even if an earlier correction already reversed the reel.
             if (!original.Equals(adjusted) && original.Swap().Equals(adjusted))

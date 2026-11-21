@@ -29,6 +29,7 @@ try {
     $cancelled=Invoke-EEB3 $path recover $p
     Assert-EE ($cancelled.error_code -eq 'OPERATION_CANCELLED') 'B3 recovery refuses persisted cancelled token'
     $p.operation_token='33333333-3333-4333-8333-333333333333'
+    $p.source_version=(Invoke-EEB3 $path scan @{raw_qr='LE-001';ke_hoach_id=1}).result.source_version
     Assert-EE (Invoke-EEB3 $path cut $p).ok 'A genuinely new B3 operation can execute after undo'
     $s=Invoke-EE 'Load' @($q);$r=New-EERequest $s;$m=New-EEObject 'ReelMarkerEdit';$m.ReelId=70;$m.NewEnd=2650;$m.NewDirection=1;$m.Reason='MARKERS';$r.ReelEdits.Add($m)
     $ini=$path+'.php.ini'

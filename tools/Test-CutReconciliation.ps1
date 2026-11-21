@@ -15,7 +15,7 @@ try {
         if($LASTEXITCODE -ne 0){throw "Failed: $($script.Name); see $output"}
         Write-Output "PASS: $($script.Name)"
     }
-    $scoped=@('CanonicalReelParameters','ReconciledStock','ReconciledWorklist','ContinuousCutSession','PartialQrPrefixLookup','ConcurrencyAndIdempotency','CutMarkerAdjustment','PartialCutMarkers','PlanWorklistPage','OperationLedger') | ForEach-Object {"integrations/B3/tests/Feature/B3/$($_)Test.php"}
+    $scoped=@('CanonicalReelParameters','ReconciledStock','ReconciledWorklist','ContinuousCutSession','PartialQrPrefixLookup','ConcurrencyAndIdempotency','CutMarkerAdjustment','PartialCutMarkers','PlanWorklistPage','OperationLedger','AdjustedReelVersion') | ForEach-Object {"integrations/B3/tests/Feature/B3/$($_)Test.php"}
     & php integrations/B3/vendor/bin/phpunit -c integrations/B3/phpunit.xml @scoped *> "$output/php-scoped.log"
     if($LASTEXITCODE -ne 0){throw "B3 feature regression failed: $output/php-scoped.log"}
     & php integrations/B3/vendor/bin/phpunit -c integrations/B3/phpunit.xml --log-junit "$output/php-full.xml" *> "$output/php-full.log"

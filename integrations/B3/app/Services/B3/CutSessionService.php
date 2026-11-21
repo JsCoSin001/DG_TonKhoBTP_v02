@@ -41,10 +41,31 @@ class CutSessionService
 
     public function assertVersion(?string $version, array $source): void
     {
-        // Optional for older API consumers. The continuous-cut UI always supplies it.
+        // Legacy callers may omit a version only before B2 has adjusted this physical source.
+        // Once adjusted, matching markers alone cannot distinguish an old request after A→B→A.
+        if ($version === null && $this->hasB2SourceAdjustment($source)) {
+            throw B3Exception::make('SOURCE_STATE_CHANGED', 'Cuộn đã được điều chỉnh tại B2. Vui lòng quét hoặc tải lại dữ liệu để lấy phiên bản mới trước khi cắt.', 409);
+        }
         if ($version !== null && !hash_equals($this->version($source), $version)) {
             throw B3Exception::make('SOURCE_STATE_CHANGED', 'Thông số hoặc tồn cuộn đã thay đổi. Vui lòng tải lại dữ liệu trước khi cắt tiếp.', 409);
         }
+    }
+
+    private function hasB2SourceAdjustment(array $source): bool
+    {
+        return DB::table('B2DieuChinhSuKien as E')
+            ->leftJoin('B3ThaoTac as O','O.MaThaoTac','=','E.MaThaoTac')
+            ->whereIn('E.Loai',['DOI_MOC','HOAN_TAC'])
+            ->where(function($query) use ($source){
+                if ($source['source_type'] === 'CUON_LE') {
+                    $id=(int)$source['ton_cuon_le_id'];
+                    $query->where(function($reel) use ($id){$reel->where('E.DoiTuong','REEL')->where('E.DoiTuong_ID',$id);})
+                        ->orWhere('O.TonCuonLe_ID',$id);
+                } else {
+                    // A conversion undone at B2 may now resolve back to a full reel under the same QR.
+                    $query->where('O.RawQr',$source['raw_qr']);
+                }
+            })->exists();
     }
 
     public function recover(string $raw, int $planId, int $itemId, int $groupId, User $actor, ?string $token, ?int $detailId): array

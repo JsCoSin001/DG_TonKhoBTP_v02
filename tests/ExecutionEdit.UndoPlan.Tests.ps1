@@ -25,7 +25,8 @@ try {
     Assert-EE ($preview.Valid -and $preview.UndoPlan.UndoOperations.Count -eq 2) 'Explicit selected suffix is processed as one undo plan'
     Assert-EE ($preview.UndoPlan.ReelRestores[0].End -eq 800) 'Multiple undo restores the pre-chain snapshot'
     Invoke-EESql "INSERT INTO KeHoach(id,MaKeHoach,NgayKeHoach,Users_id) VALUES(2,'KH-OTHER','2026-10-26',1); INSERT INTO KeHoachHang(id,KeHoach_ID,DanhSachMaSP_ID) VALUES(41,2,1); INSERT INTO KeHoachCatNhom(id,KeHoachHang_ID,TonCuonLe_ID) VALUES(52,41,70); INSERT INTO KeHoachCatChiTiet(id,KeHoachCatNhom_ID,ChieuDaiCanCat) VALUES(64,52,50);"
-    $other=Invoke-EEB3 $path cut @{raw_qr='LE-001';ke_hoach_id=2;ke_hoach_hang_id=41;group_id=52;detail_id=64;operation_token='33333333-3333-4333-8333-333333333333'}
+    $fresh=Invoke-EEB3 $path scan @{raw_qr='LE-001';ke_hoach_id=2}
+    $other=Invoke-EEB3 $path cut @{raw_qr='LE-001';ke_hoach_id=2;ke_hoach_hang_id=41;group_id=52;detail_id=64;operation_token='33333333-3333-4333-8333-333333333333';source_version=$fresh.result.source_version}
     Assert-EE $other.ok 'Prepare another-plan dependent cut'
     $s=Invoke-EE 'Load' @($q);$r=New-EERequest $s;foreach($row in $s.Rows){Add-EEUndo $r $row.OperationToken}
     Assert-EE (-not (Invoke-EE 'Preview' @($r)).Valid) 'A later cut in another plan is never implicitly undone'

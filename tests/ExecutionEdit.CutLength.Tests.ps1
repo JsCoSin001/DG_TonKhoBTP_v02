@@ -106,7 +106,8 @@ try {
     $markers=New-EERequest (Invoke-EE 'Load' @($query))
     $prior=New-EEObject 'CutLengthEdit';$prior.OperationToken=$first;$prior.Length=150;$prior.Direction=1;$prior.ReverseAfter=$true;$markers.CutEdits.Add($prior)
     Assert-EE (Invoke-EE 'Save' @($markers)).Success 'B2 confirms reversed reel before the later cut'
-    $b3=Invoke-EEB3 $path 'cut' @{raw_qr='LE-001';ke_hoach_id=1;ke_hoach_hang_id=40;group_id=50;detail_id=61;operation_token=$second}
+    $fresh=Invoke-EEB3 $path scan @{raw_qr='LE-001';ke_hoach_id=1}
+    $b3=Invoke-EEB3 $path 'cut' @{raw_qr='LE-001';ke_hoach_id=1;ke_hoach_hang_id=40;group_id=50;detail_id=61;operation_token=$second;source_version=$fresh.result.source_version}
     Assert-EE $b3.ok 'B3 uses the effective reversed reel parameters'
     Invoke-EESql 'UPDATE KeHoachCatChiTiet SET ChieuDaiCanCat=140 WHERE id=60; UPDATE KeHoachCatChiTiet SET ChieuDaiCanCat=90 WHERE id=61;'
     $request=New-EERequest (Invoke-EE 'Load' @($query))

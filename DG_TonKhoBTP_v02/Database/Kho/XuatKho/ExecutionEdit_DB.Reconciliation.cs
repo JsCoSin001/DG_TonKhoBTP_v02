@@ -45,13 +45,19 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 if (!context.SourceLengths.ContainsKey(reelId))
                 {
                     // Read the immutable first operation, never an already corrected or current stock length.
-                    var original = Table(conn, tx, "SELECT TruocJson FROM B3ThaoTac WHERE MaThaoTac=@token", "@token", op.Token);
+                    var original = Table(conn, tx, "SELECT TruocJson,SauJson FROM B3ThaoTac WHERE MaThaoTac=@token", "@token", op.Token);
                     var before = ExecutionEditAudit.Parse(T(original.Rows[0], "TruocJson"));
                     var reel = ExecutionEditAudit.Object(before, "reel");
                     long length;
                     if (reel != null) length = CutMarkers.Read(reel).Length;
                     else
                     {
+                        var originalAfter = ExecutionEditAudit.Parse(T(original.Rows[0], "SauJson"));
+                        var originalHistory = ExecutionEditAudit.Object(originalAfter, "history")
+                            ?? throw new ExecutionEditException(op.Token, "Thiếu ranh giới gốc trước chuyển cuộn chẵn.");
+                        var initial = CutMarkers.Read(originalHistory, "Truoc");
+                        context.InitialConversionMarkers.Add(reelId, new ExecutionReelState {
+                            ReelId = reelId, Start = initial.Start, End = initial.End });
                         var source = Table(conn, tx, "SELECT ChieuDai_1cuon FROM TTCuonDay WHERE id=@id", "@id", op.SourceId);
                         if (source.Rows.Count != 1) throw new ExecutionEditException(op.Token, "Thiếu nguồn cuộn chẵn.");
                         length = N(source.Rows[0], "ChieuDai_1cuon");

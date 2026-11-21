@@ -55,14 +55,18 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                     ?? throw new ExecutionEditException(op.Token, "Thiếu dòng lịch sử để đối chiếu.");
                 var oldBeforeCut = CutMarkers.Read(live, "Truoc");
                 var oldBeforeState = ExecutionEditAudit.Object(op.Before, "reel");
-                var oldPhysical = oldBeforeState == null ? oldBeforeCut : CutMarkers.Read(oldBeforeState);
+                CutMarkers oldPhysical;
+                if (oldBeforeState != null) oldPhysical = CutMarkers.Read(oldBeforeState);
+                else if (i == 0 && context.InitialConversionMarkers.TryGetValue(reelId, out var initial))
+                    oldPhysical = new CutMarkers(initial.Start, initial.End);
+                else throw new ExecutionEditException(op.Token, "Thiếu ranh giới gốc trước chuyển cuộn chẵn.");
                 var oldAfterState = ExecutionEditAudit.Object(op.After, "reel")
                     ?? throw new ExecutionEditException(op.Token, "Thiếu mốc cuộn sau cắt.");
                 var oldAfter = CutMarkers.Read(oldAfterState);
                 var physical = i == 0 ? oldPhysical : CutMarkers.Replay(oldPrevious, oldPhysical, previous, op.Token);
                 if (i == 0 && physical.Length != sourceLength)
                     throw new ExecutionEditException(op.Token, "Chiều dài đầu chuỗi không khớp nguồn gốc của cuộn.");
-                var beforeCut = CutMarkers.Replay(oldPhysical, oldBeforeCut, physical, op.Token);
+                var beforeCut = ExecutionEdit_DB.ReplayCutNumbering(oldPhysical, oldBeforeCut, physical, op.Token);
                 observations.TryGetValue(op.Token, out var observation);
                 int length = observation?.ActualLength ?? checked((int)ExecutionEditAudit.Number(live, "ChieuDaiCat"));
                 var proposed = stored.Copy();

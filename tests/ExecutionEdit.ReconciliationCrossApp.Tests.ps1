@@ -23,6 +23,8 @@ foreach($case in @(@(100,70,330),@(120,50,330),@(120,70,310),@(100,80,320))) {
         Assert-EE ((Get-EEScalar 'SELECT group_concat(TruocJson || SauJson) FROM B3ThaoTac') -ceq $origin) 'Immutable origin'
         $p=@{raw_qr='LE-001';ke_hoach_id=1;ke_hoach_hang_id=40;group_id=50;detail_id=64;operation_token='33333333-3333-4333-8333-333333333333';source_version=$scan.result.source_version}
         Assert-EE ((Invoke-EEB3 $path cut $p).error_code -eq 'SOURCE_STATE_CHANGED') 'B3 version from before B2 save cannot cut'
+        $withoutVersion=$p.Clone();$withoutVersion.Remove('source_version')
+        Assert-EE ((Invoke-EEB3 $path cut $withoutVersion).error_code -eq 'SOURCE_STATE_CHANGED') 'Omitting the version cannot bypass a real B2 actual correction'
         $fresh=Invoke-EEB3 $path scan @{raw_qr='LE-001';ke_hoach_id=1}
         Assert-EE ($fresh.result.parameters.end -eq $case[2]) 'Rescan reads reconciled stock'
         $p.source_version=$fresh.result.source_version
@@ -44,6 +46,7 @@ try {
     $p=@{raw_qr='LE-001';ke_hoach_id=1;ke_hoach_hang_id=40;group_id=50;detail_id=64;operation_token='33333333-3333-4333-8333-333333333333'}
     $recover=Invoke-EEB3 $path recover $p
     Assert-EE (-not $recover.result.active -and $recover.result.reservation_shortage -eq 10) 'Session blocks shortage'
+    $p.source_version=$scan.result.source_version
     Assert-EE ((Invoke-EEB3 $path cut $p).error_code -eq 'RESERVATION_SHORTAGE') 'Write rechecks shortage'
     Invoke-EESql 'UPDATE KeHoachCatChiTiet SET ChieuDaiCanCat=100 WHERE id=65'
     Assert-EE (Invoke-EEB3 $path recover $p).result.active 'Rescheduling restores availability dynamically'

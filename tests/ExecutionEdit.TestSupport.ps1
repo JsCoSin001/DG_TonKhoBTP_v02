@@ -67,7 +67,9 @@ function Invoke-EEB3([string]$path,[string]$action,[hashtable]$payload) {
     } finally { Remove-Item -LiteralPath $jsonPath -ErrorAction SilentlyContinue }
 }
 function Add-EETestCut([string]$path,[int]$detail=60,[string]$token='11111111-1111-4111-8111-111111111111') {
-    $r=Invoke-EEB3 $path 'cut' @{raw_qr='LE-001';ke_hoach_id=1;ke_hoach_hang_id=40;group_id=50;detail_id=$detail;operation_token=$token}
+    $scan=Invoke-EEB3 $path scan @{raw_qr='LE-001';ke_hoach_id=1}
+    Assert-EE $scan.ok 'A new fixture cut starts from a fresh B3 scan'
+    $r=Invoke-EEB3 $path 'cut' @{raw_qr='LE-001';ke_hoach_id=1;ke_hoach_hang_id=40;group_id=50;detail_id=$detail;operation_token=$token;source_version=$scan.result.source_version}
     Assert-EE $r.ok "B3 cut fixture: $($r.message)"
     return $r
 }

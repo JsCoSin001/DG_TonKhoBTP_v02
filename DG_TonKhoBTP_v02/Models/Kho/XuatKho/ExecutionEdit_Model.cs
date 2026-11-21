@@ -160,6 +160,7 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
     {
         public List<ExecutionDetailRow> ChainRows { get; set; } = new List<ExecutionDetailRow>();
         public Dictionary<long, long> SourceLengths { get; set; } = new Dictionary<long, long>();
+        public Dictionary<long, ExecutionReelState> InitialConversionMarkers { get; set; } = new Dictionary<long, ExecutionReelState>();
         public ExecutionDetailSnapshot Snapshot { get; set; } = null!;
         public List<ExecutionOperation> Operations { get; set; } = new List<ExecutionOperation>();
         public Dictionary<long, Dictionary<string, object>> CurrentReels { get; set; } = new Dictionary<long, Dictionary<string, object>>();

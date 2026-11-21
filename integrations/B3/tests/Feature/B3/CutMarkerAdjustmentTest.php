@@ -63,29 +63,14 @@ class CutMarkerAdjustmentTest extends TestCase
     }
 
     #[DataProvider('adjustments')]
-    public function test_records_original_and_confirmed_markers_without_changing_stock_length(
+    public function test_client_marker_adjustments_are_rejected_without_mutation(
         int $end, int $direction, int $start, int $afterEnd, array $changed
     ): void {
-        $this->postJson('/api/b3/execute/cut', $this->payload(['end_value' => $end, 'direction' => $direction]))->assertOk();
-
-        $history = $this->history();
-        $this->assertNotNull($history['DieuChinhThongSo']);
-        $this->assertSame([
-            'phien_ban' => 1,
-            'truoc_dieu_chinh' => ['so_dau' => 200, 'so_cuoi' => 800, 'chieu' => 1],
-            'sau_dieu_chinh' => ['so_dau' => $start, 'so_cuoi' => $end, 'chieu' => $direction],
-            'truong_nguoi_dung_thay_doi' => $changed,
-            'so_dau_tinh_lai' => true,
-        ], json_decode($history['DieuChinhThongSo'], true, 512, JSON_THROW_ON_ERROR));
-        $this->assertSame('worker', $history['NguoiThucHien']);
-        $this->assertSame('__B3_OP__:'.self::TOKEN, $history['GhiChu']);
-        $this->assertSame([$start, $end, $end, $afterEnd, $start, $afterEnd], [
-            $history['SoDauTruoc'], $history['SoCuoiTruoc'], $history['SoDauCat'],
-            $history['SoCuoiCat'], $history['SoDauSau'], $history['SoCuoiSau'],
-        ]);
-        $this->assertDatabaseHas('TonCuonLe', ['id' => 70, 'SoDau' => $start, 'SoCuoi' => $afterEnd]);
-        $this->assertSame(500, abs($afterEnd - $start));
-        $this->assertDatabaseHas('TTCuonDay', ['id' => 30, 'SoDau' => null, 'SoCuoi' => null]);
+        $this->postJson('/api/b3/execute/cut',$this->payload(['end_value'=>$end,'direction'=>$direction]))
+            ->assertStatus(422)->assertJsonPath('error_code','REEL_PARAMETERS_READ_ONLY');
+        $this->assertSame(0,DB::table('LichSuCat')->count());
+        $this->assertSame(0,DB::table('B3ThaoTac')->count());
+        $this->assertDatabaseHas('TonCuonLe',['id'=>70,'SoDau'=>200,'SoCuoi'=>800]);
     }
 
     public static function unchangedMarkers(): array
@@ -106,17 +91,13 @@ class CutMarkerAdjustmentTest extends TestCase
         $this->assertNull($this->history()['DieuChinhThongSo']);
     }
 
-    public function test_reversed_database_direction_is_recorded_and_unchanged_start_is_not_flagged(): void
+    public function test_client_cannot_reverse_effective_database_direction(): void
     {
-        DB::table('TonCuonLe')->where('id', 70)->update(['SoDau' => 800, 'SoCuoi' => 200]);
-        $this->postJson('/api/b3/execute/cut', $this->payload(['end_value' => 1400, 'direction' => 1]))->assertOk();
-        $history = $this->history();
-        $this->assertNotNull($history['DieuChinhThongSo']);
-        $adjustment = json_decode($history['DieuChinhThongSo'], true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame(['so_dau' => 800, 'so_cuoi' => 200, 'chieu' => -1], $adjustment['truoc_dieu_chinh']);
-        $this->assertSame(['so_dau' => 800, 'so_cuoi' => 1400, 'chieu' => 1], $adjustment['sau_dieu_chinh']);
-        $this->assertFalse($adjustment['so_dau_tinh_lai']);
-        $this->assertSame(['so_cuoi', 'chieu'], $adjustment['truong_nguoi_dung_thay_doi']);
+        DB::table('TonCuonLe')->where('id',70)->update(['SoDau'=>800,'SoCuoi'=>200]);
+        $this->postJson('/api/b3/execute/cut',$this->payload(['end_value'=>1400,'direction'=>1]))
+            ->assertStatus(422)->assertJsonPath('error_code','REEL_PARAMETERS_READ_ONLY');
+        $this->assertSame(0,DB::table('LichSuCat')->count());
+        $this->assertDatabaseHas('TonCuonLe',['id'=>70,'SoDau'=>800,'SoCuoi'=>200]);
     }
 
     public function test_initial_full_reel_markers_are_not_an_adjustment(): void
@@ -124,20 +105,20 @@ class CutMarkerAdjustmentTest extends TestCase
         DB::table('TonCuonLe')->delete();
         DB::table('KeHoachHangQuyCachCuonChan')->insert(['id' => 80, 'KeHoachHang_ID' => 40, 'ChieuDai1Cuon' => 800, 'SoLuongCuonCanLay' => 0]);
         DB::table('KeHoachCatNhom')->where('id', 50)->update(['TonCuonLe_ID' => null, 'QuyCachCuonChan_ID' => 80]);
-        $this->postJson('/api/b3/execute/cut', $this->payload(['end_value' => 1000, 'direction' => 1]))->assertOk();
+        $this->postJson('/api/b3/execute/cut', $this->payload(['end_value' => 800, 'direction' => 1]))->assertOk();
         $history = $this->history();
         $this->assertSame('CUON_CHAN', $history['LoaiNguon']);
         $this->assertNull($history['DieuChinhThongSo']);
-        $this->assertSame(200, $history['SoDauTruoc']);
-        $this->assertSame(1000, $history['SoCuoiTruoc']);
+        $this->assertSame(0, $history['SoDauTruoc']);
+        $this->assertSame(800, $history['SoCuoiTruoc']);
     }
 
     public function test_next_cut_and_recovery_preserve_prior_adjustment_without_copying_it(): void
     {
-        $state = $this->postJson('/api/b3/execute/cut', $this->payload(['end_value' => 900, 'direction' => 1]))
+        $state = $this->postJson('/api/b3/execute/cut', $this->payload(['end_value' => 800, 'direction' => 1]))
             ->assertOk()->json('cut_session');
         $first = $this->history();
-        $this->assertNotNull($first['DieuChinhThongSo']);
+        $this->assertNull($first['DieuChinhThongSo']);
 
         $this->getJson('/api/b3/cut-session?'.http_build_query($this->payload()))->assertOk()
             ->assertJsonPath('cut_session.operation_status', 'SAVED');
@@ -146,49 +127,46 @@ class CutMarkerAdjustmentTest extends TestCase
 
         $this->assertSame($first, $this->history());
         $this->assertNull($this->history(61)['DieuChinhThongSo']);
-        $this->assertDatabaseHas('TonCuonLe', ['id' => 70, 'SoDau' => 300, 'SoCuoi' => 700]);
+        $this->assertDatabaseHas('TonCuonLe', ['id' => 70, 'SoDau' => 200, 'SoCuoi' => 600]);
     }
 
     public function test_duplicate_and_stale_requests_do_not_record_another_adjustment(): void
     {
         $scan = $this->postJson('/api/b3/scan/resolve', ['raw_qr' => self::QR, 'ke_hoach_id' => 1])->assertOk()->json();
         $this->assertSame(0, DB::table('LichSuCat')->count());
-        $payload = $this->payload(['end_value' => 900, 'direction' => 1, 'source_version' => $scan['source_version']]);
+        $payload = $this->payload(['end_value' => 800, 'direction' => 1, 'source_version' => $scan['source_version']]);
         $this->postJson('/api/b3/execute/cut', $payload)->assertOk();
         $first = $this->history();
-        $this->assertNotNull($first['DieuChinhThongSo']);
+        $this->assertNull($first['DieuChinhThongSo']);
         $this->postJson('/api/b3/execute/cut', $payload)->assertStatus(409)->assertJsonPath('error_code', 'DUPLICATE_REQUEST');
         $this->postJson('/api/b3/execute/cut', array_replace($payload, ['detail_id' => 61, 'operation_token' => self::NEXT_TOKEN]))
             ->assertStatus(409)->assertJsonPath('error_code', 'SOURCE_STATE_CHANGED');
         $this->assertSame(1, DB::table('LichSuCat')->count());
         $this->assertSame($first, $this->history());
-        $this->assertDatabaseHas('TonCuonLe', ['id' => 70, 'SoDau' => 300, 'SoCuoi' => 800]);
+        $this->assertDatabaseHas('TonCuonLe', ['id' => 70, 'SoDau' => 200, 'SoCuoi' => 700]);
     }
 
-    public function test_exhausted_cut_records_adjustment_before_cut_and_sets_empty_status(): void
+    public function test_exhausted_cut_keeps_markers_and_sets_empty_status(): void
     {
-        DB::table('KeHoachCatChiTiet')->where('id', 61)->delete();
-        DB::table('KeHoachCatChiTiet')->where('id', 60)->update(['ChieuDaiCanCat' => 600]);
-        $this->postJson('/api/b3/execute/cut', $this->payload(['end_value' => 900, 'direction' => 1]))->assertOk();
-        $history = $this->history();
-        $this->assertNotNull($history['DieuChinhThongSo']);
-        $adjustment = json_decode($history['DieuChinhThongSo'], true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame(['so_dau' => 300, 'so_cuoi' => 900, 'chieu' => 1], $adjustment['sau_dieu_chinh']);
-        $this->assertSame(300, $history['SoCuoiSau']);
-        $this->assertDatabaseHas('TonCuonLe', ['id' => 70, 'SoDau' => 300, 'SoCuoi' => 300, 'TrangThai' => 'HET']);
+        DB::table('KeHoachCatChiTiet')->where('id',61)->delete();
+        DB::table('KeHoachCatChiTiet')->where('id',60)->update(['ChieuDaiCanCat'=>600]);
+        $this->postJson('/api/b3/execute/cut',$this->payload())->assertOk();
+        $this->assertNull($this->history()['DieuChinhThongSo']);
+        $this->assertSame(200,$this->history()['SoCuoiSau']);
+        $this->assertDatabaseHas('TonCuonLe',['id'=>70,'SoDau'=>200,'SoCuoi'=>200,'TrangThai'=>'HET']);
     }
 
     public function test_update_failure_rolls_back_cut_history_and_adjustment(): void
     {
         $this->partialMock(ExecutionRepository::class, function ($mock) {
             $mock->shouldReceive('updatePartial')->once()->andReturnUsing(function () {
-                $this->assertSame(1, DB::table('LichSuCat')->whereNotNull('DieuChinhThongSo')->count());
+                $this->assertSame(1, DB::table('LichSuCat')->whereNull('DieuChinhThongSo')->count());
                 throw new RuntimeException('Simulated update failure');
             });
         });
         $this->withoutExceptionHandling();
         try {
-            $this->postJson('/api/b3/execute/cut', $this->payload(['end_value' => 900, 'direction' => 1]));
+            $this->postJson('/api/b3/execute/cut', $this->payload(['end_value' => 800, 'direction' => 1]));
             $this->fail('The simulated update failure must propagate.');
         } catch (RuntimeException $error) {
             $this->assertSame('Simulated update failure', $error->getMessage());

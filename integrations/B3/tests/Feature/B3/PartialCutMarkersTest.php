@@ -83,20 +83,25 @@ class PartialCutMarkersTest extends TestCase
     }
 
     #[DataProvider('editedMarkers')]
-    public function test_explicit_partial_markers_rebase_actual_length_and_record_the_cut(int $end, int $direction, int $start, int $after): void
+    public function test_explicit_partial_markers_only_accept_server_parameters(int $end, int $direction, int $start, int $after): void
     {
-        $this->cut(['end_value' => $end, 'direction' => $direction])->assertOk();
-        $this->assertPartialAndHistory($start, $end, $after, $direction);
+        if ($end !== 411 || $direction !== 1) {
+            $this->cut(['end_value'=>$end,'direction'=>$direction])->assertStatus(422)->assertJsonPath('error_code','REEL_PARAMETERS_READ_ONLY');
+            $this->assertNoCutMutation();
+            return;
+        }
+        $this->cut(['end_value'=>$end,'direction'=>$direction])->assertOk();
+        $this->assertPartialAndHistory($start,$end,$after,$direction);
     }
 
-    public function test_edits_override_inverse_database_markers_without_using_source_standard_length(): void
+    public function test_edits_cannot_override_inverse_database_markers(): void
     {
-        DB::table('TonCuonLe')->where('id', 70)->update(['SoDau' => 911, 'SoCuoi' => 500]);
-        $this->cut(['end_value' => 600, 'direction' => 1])->assertOk();
-        $this->assertPartialAndHistory(189, 600, 500, 1);
+        DB::table('TonCuonLe')->where('id',70)->update(['SoDau'=>911,'SoCuoi'=>500]);
+        $this->cut(['end_value'=>600,'direction'=>1])->assertStatus(422)->assertJsonPath('error_code','REEL_PARAMETERS_READ_ONLY');
+        $this->assertNoCutMutation(911,500);
     }
 
-    public function test_full_reel_conversion_can_continue_with_edited_partial_markers(): void
+    public function test_full_reel_conversion_continues_with_canonical_partial_markers(): void
     {
         DB::table('TonCuonLe')->delete();
         DB::table('KeHoachHangQuyCachCuonChan')->insert(['id' => 80, 'KeHoachHang_ID' => 40, 'ChieuDai1Cuon' => 1000, 'SoLuongCuonCanLay' => 0]);
@@ -109,9 +114,9 @@ class PartialCutMarkersTest extends TestCase
         $this->assertDatabaseHas('KeHoachCatNhom', ['id' => 50, 'TonCuonLe_ID' => $partialId]);
         $this->assertDatabaseHas('B3QrSuDung', ['RawQr' => self::QR, 'TrangThai' => 'DA_CHUYEN_LE', 'TonCuonLe_ID' => $partialId]);
 
-        $this->cut(['end_value' => 1100, 'direction' => 1], ['detail_id' => 61, 'operation_token' => '22222222-2222-4222-8222-222222222222'])->assertOk();
-        $this->assertDatabaseHas('TonCuonLe', ['id' => $partialId, 'SoDau' => 200, 'SoCuoi' => 1000, 'TrangThai' => 'ACTIVE']);
-        $this->assertDatabaseHas('LichSuCat', ['KeHoachCatChiTiet_ID' => 61, 'LoaiNguon' => 'CUON_LE', 'SoDauTruoc' => 200, 'SoCuoiTruoc' => 1100, 'SoCuoiCat' => 1000, 'HeSoChieu' => 1]);
+        $this->cut(['end_value' => 900, 'direction' => 1], ['detail_id' => 61, 'operation_token' => '22222222-2222-4222-8222-222222222222'])->assertOk();
+        $this->assertDatabaseHas('TonCuonLe', ['id' => $partialId, 'SoDau' => 0, 'SoCuoi' => 800, 'TrangThai' => 'ACTIVE']);
+        $this->assertDatabaseHas('LichSuCat', ['KeHoachCatChiTiet_ID' => 61, 'LoaiNguon' => 'CUON_LE', 'SoDauTruoc' => 0, 'SoCuoiTruoc' => 900, 'SoCuoiCat' => 800, 'HeSoChieu' => 1]);
         $this->assertSame(2, DB::table('LichSuCat')->count());
         $this->assertSame(1, DB::table('TonCuonLe')->count());
         $this->assertSame(1, DB::table('B3QrSuDung')->count());
@@ -119,7 +124,7 @@ class PartialCutMarkersTest extends TestCase
             $rows = collect($this->getJson($endpoint)->assertOk()->json('rows'))->keyBy('detail_id');
             // Rebasing the second batch cannot rewrite the first segment's saved markers.
             $this->assertSame([1000, 900], [$rows[60]['so_dau'], $rows[60]['so_cuoi']]);
-            $this->assertSame([1100, 1000], [$rows[61]['so_dau'], $rows[61]['so_cuoi']]);
+            $this->assertSame([900, 800], [$rows[61]['so_dau'], $rows[61]['so_cuoi']]);
         }
     }
 
@@ -144,41 +149,41 @@ class PartialCutMarkersTest extends TestCase
     #[DataProvider('incompleteMarkers')]
     public function test_one_marker_parameter_is_rejected_without_mutation(array $markers): void
     {
-        $this->cut($markers)->assertStatus(422)->assertJsonPath('error_code', 'CUT_INPUT_INVALID');
+        $this->cut($markers)->assertStatus(422)->assertJsonPath('error_code', 'REEL_PARAMETERS_READ_ONLY');
         $this->assertNoCutMutation();
     }
 
     public function test_negative_computed_start_is_rejected_without_mutation(): void
     {
-        $this->cut(['end_value' => 400, 'direction' => 1])->assertStatus(422)->assertJsonPath('error_code', 'CUT_INPUT_INVALID');
+        $this->cut(['end_value' => 400, 'direction' => 1])->assertStatus(422)->assertJsonPath('error_code', 'REEL_PARAMETERS_READ_ONLY');
         $this->assertNoCutMutation();
     }
 
     public function test_negative_supplied_end_is_rejected_without_mutation(): void
     {
-        $this->cut(['end_value' => -1, 'direction' => -1])->assertStatus(422)->assertJsonPath('error_code', 'CUT_INPUT_INVALID');
+        $this->cut(['end_value' => -1, 'direction' => -1])->assertStatus(422)->assertJsonPath('error_code', 'REEL_PARAMETERS_READ_ONLY');
         $this->assertNoCutMutation();
     }
 
     public function test_changed_markers_cannot_expand_length_to_satisfy_insufficient_stock(): void
     {
         DB::table('KeHoachCatChiTiet')->where('id', 60)->update(['ChieuDaiCanCat' => 412]);
-        $this->cut(['end_value' => 1000, 'direction' => 1])->assertStatus(409)->assertJsonPath('error_code', 'STALE_DATA');
+        $this->cut()->assertStatus(409)->assertJsonPath('error_code', 'RESERVATION_SHORTAGE');
         $this->assertNoCutMutation();
     }
 
     public function test_cut_exactly_remaining_length_exhausts_partial(): void
     {
         DB::table('KeHoachCatChiTiet')->where('id', 60)->update(['ChieuDaiCanCat' => 411]);
-        $this->cut(['end_value' => 500, 'direction' => 1])->assertOk();
-        $this->assertDatabaseHas('TonCuonLe', ['id' => 70, 'SoDau' => 89, 'SoCuoi' => 89, 'TrangThai' => 'HET']);
-        $this->assertDatabaseHas('LichSuCat', ['KeHoachCatChiTiet_ID' => 60, 'ChieuDaiCat' => 411, 'SoDauTruoc' => 89, 'SoCuoiTruoc' => 500, 'SoDauSau' => 89, 'SoCuoiSau' => 89]);
+        $this->cut(['end_value' => 411, 'direction' => 1])->assertOk();
+        $this->assertDatabaseHas('TonCuonLe', ['id' => 70, 'SoDau' => 0, 'SoCuoi' => 0, 'TrangThai' => 'HET']);
+        $this->assertDatabaseHas('LichSuCat', ['KeHoachCatChiTiet_ID' => 60, 'ChieuDaiCat' => 411, 'SoDauTruoc' => 0, 'SoCuoiTruoc' => 411, 'SoDauSau' => 0, 'SoCuoiSau' => 0]);
     }
 
     public function test_explicit_markers_do_not_bypass_partial_group_binding(): void
     {
         DB::table('KeHoachCatNhom')->where('id', 50)->update(['TonCuonLe_ID' => 71]);
-        $this->cut(['end_value' => 500, 'direction' => 1])->assertStatus(409)->assertJsonPath('error_code', 'STALE_DATA');
+        $this->cut(['end_value' => 411, 'direction' => 1])->assertStatus(409)->assertJsonPath('error_code', 'STALE_DATA');
         $this->assertSame(0, DB::table('LichSuCat')->count());
         $this->assertDatabaseHas('TonCuonLe', ['id' => 70, 'SoDau' => 0, 'SoCuoi' => 411]);
     }
@@ -193,22 +198,22 @@ class PartialCutMarkersTest extends TestCase
     public function test_explicit_markers_do_not_bypass_other_pending_reservations(): void
     {
         DB::table('KeHoachCatChiTiet')->insert(['id' => 61, 'KeHoachCatNhom_ID' => 50, 'ChieuDaiCanCat' => 312]);
-        $this->cut(['end_value' => 1000, 'direction' => 1])->assertStatus(409)->assertJsonPath('error_code', 'STALE_DATA');
+        $this->cut()->assertStatus(409)->assertJsonPath('error_code', 'RESERVATION_SHORTAGE');
         $this->assertNoCutMutation();
     }
 
     public function test_repeated_operation_token_cannot_rebase_or_cut_again(): void
     {
-        $this->cut(['end_value' => 500, 'direction' => 1])->assertOk();
+        $this->cut(['end_value' => 411, 'direction' => 1])->assertOk();
         $this->cut(['end_value' => 800, 'direction' => -1])->assertStatus(409)->assertJsonPath('error_code', 'DUPLICATE_REQUEST');
-        $this->assertPartialAndHistory(89, 500, 400, 1);
+        $this->assertPartialAndHistory(0, 411, 311, 1);
     }
 
     public function test_already_done_detail_cannot_rebase_with_another_token(): void
     {
-        $this->cut(['end_value' => 500, 'direction' => 1])->assertOk();
-        $this->cut(['end_value' => 800, 'direction' => -1], ['operation_token' => '22222222-2222-4222-8222-222222222222'])
+        $this->cut(['end_value' => 411, 'direction' => 1])->assertOk();
+        $this->cut(['end_value' => 311, 'direction' => 1], ['operation_token' => '22222222-2222-4222-8222-222222222222'])
             ->assertStatus(409)->assertJsonPath('error_code', 'DETAIL_ALREADY_DONE');
-        $this->assertPartialAndHistory(89, 500, 400, 1);
+        $this->assertPartialAndHistory(0, 411, 311, 1);
     }
 }

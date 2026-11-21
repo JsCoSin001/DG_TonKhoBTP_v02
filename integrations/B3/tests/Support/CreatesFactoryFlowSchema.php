@@ -64,5 +64,9 @@ trait CreatesFactoryFlowSchema
             $t->text('DieuChinhThongSo')->nullable();
             $t->timestamp('ThoiGianThucHien')->useCurrent();
         });
+        // Use the deployed shared ledger/revision schema, including its immutable triggers.
+        \Illuminate\Support\Facades\DB::connection()->getPdo()->exec(
+            file_get_contents(database_path('sql/Migration_B2B3_ExecutionEdit_20261026.sql'))
+        );
     }
 }

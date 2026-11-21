@@ -23,6 +23,7 @@ class ExecutionService
         private PlanWorklistService $worklist,
         private CutSessionService $cutSession,
         private OperationLedgerRepository $ledger,
+        private ReelParameters $parameters,
     ) {}
 
     public function takeWhole(string $rawQr,int $planId,int $itemId,int $quyCachId,string $token,User $actor):array
@@ -66,6 +67,8 @@ class ExecutionService
             $this->ledger->assertUnused($token);
             $source=$this->qr->resolve($rawQr);
             $this->cutSession->assertVersion($sourceVersion,$source);
+            $parameters=$this->parameters->forSource($source);
+            $this->parameters->assertUnchanged($endValue,$direction,$parameters);
             $item=$this->plans->item($itemId); $plan=$this->plans->planForItem($itemId); $group=$this->plans->group($groupId); $detail=$this->plans->detail($detailId);
             if(!$item||!$plan||!$group||!$detail) throw B3Exception::make('STALE_DATA','Dữ liệu đã thay đổi. Vui lòng quét lại để cập nhật.',409);
             $before=['version'=>1,'reel'=>$source['partial']??null,'group'=>$group];
@@ -81,7 +84,7 @@ class ExecutionService
                 $std=(int)($qc['ChieuDai1Cuon']??0);
                 if(!$qc || (int)$qc['KeHoachHang_ID']!==$itemId || $std!==(int)$source['chieu_dai_1cuon'])
                     throw B3Exception::make('STALE_DATA','Chiều dài QR không phù hợp với nhóm cắt.',409);
-                if($std<=0 || $endValue===null || !in_array($direction,[-1,1],true)) throw B3Exception::make('CUT_INPUT_INVALID','Dữ liệu cắt không hợp lệ.');
+                if($std<=0) throw B3Exception::make('CUT_INPUT_INVALID','Dữ liệu cắt không hợp lệ.');
                 if($cutLen===$std) throw B3Exception::make('STALE_DATA','Dữ liệu kế hoạch không còn phù hợp để cắt lẻ. Vui lòng kiểm tra lại kế hoạch.',409);
                 $groupRemaining=(int)\Illuminate\Support\Facades\DB::table('KeHoachCatChiTiet as CT')->leftJoin('LichSuCat as LS','LS.KeHoachCatChiTiet_ID','=','CT.id')->where('CT.KeHoachCatNhom_ID',$groupId)->whereNull('LS.id')->sum('CT.ChieuDaiCanCat');
                 if($groupRemaining>$std) throw B3Exception::make('STALE_DATA','Dữ liệu đã thay đổi. Vui lòng quét lại để cập nhật.',409);
@@ -92,7 +95,7 @@ class ExecutionService
                 if($actual<=0) throw B3Exception::make('INSUFFICIENT_FULL_STOCK','Không còn đủ cuộn chẵn để thực hiện.',409);
                 $fifo=$this->inventory->fifoFullSourceForMaBins($source['ma_bins'],(int)$item['DanhSachMaSP_ID'],$std);
                 if(!$fifo) throw B3Exception::make('INSUFFICIENT_FULL_STOCK','Không còn đủ cuộn chẵn để thực hiện.',409);
-                $c=$this->calc->firstCut($std,$cutLen,$endValue,$direction);
+                $c=$this->calc->firstCut($std,$cutLen,$parameters['end'],$parameters['direction']);
                 $this->qrUsage->ensureUnused($source['raw_qr']);
                 $partialId=$this->exec->createPartial(['MaCuon'=>$source['raw_qr'],'TTThanhPham_ID'=>(int)$fifo['tt_thanh_pham_id'],'TTCuonDay_ID'=>(int)$fifo['id'],'SoDau'=>$c['soDauSau'],'SoCuoi'=>$c['soCuoiSau'],'TrangThai'=>$c['remainingLength']===0?'HET':'ACTIVE','GhiChu'=>null]);
                 $this->qrUsage->markConverted($source['raw_qr'],$partialId,$actor->username);
@@ -100,18 +103,13 @@ class ExecutionService
                 $historyId=$this->exec->insertCut($this->cutHistory($detailId,$partialId,'CUON_CHAN',$cutLen,$c,$source['raw_qr'],$actor->username,$token));
             } else {
                 if((int)($group['TonCuonLe_ID']??0)!==(int)$source['ton_cuon_le_id']) throw B3Exception::make('STALE_DATA','Dữ liệu đã thay đổi. Vui lòng quét lại để cập nhật.',409);
-                if(($endValue===null)!==($direction===null)) throw B3Exception::make('CUT_INPUT_INVALID','Dữ liệu cắt không hợp lệ.');
                 // Look up the stored reel identity, not the scanned QR suffix.
                 // The resolver already mapped ordinary QR prefixes to TonCuonLe.MaCuon.
                 $p=$this->inventory->partialByExactCode($source['partial']['MaCuon']); if(!$p) throw B3Exception::make('QR_SOURCE_NOT_USABLE','Cuộn này không còn khả dụng để thực hiện.',409);
                 $actual=abs((int)$p['SoCuoi']-(int)$p['SoDau']); $reserved=$this->inventory->partialReservedLength((int)$p['id']);
-                if($reserved>$actual) throw B3Exception::make('STALE_DATA','Dữ liệu đã thay đổi. Vui lòng quét lại để cập nhật.',409);
-                // Rebase edited markers using the actual remaining length; marker edits cannot add stock.
-                $c=$endValue!==null
-                    ? $this->calc->firstCut($actual,$cutLen,$endValue,$direction)
-                    : $this->calc->partialCut((int)$p['SoDau'],(int)$p['SoCuoi'],$cutLen);
-                $adjustment=$this->markerAdjustment($p,$c,$endValue,$direction);
-                $historyId=$this->exec->insertCut($this->cutHistory($detailId,(int)$p['id'],'CUON_LE',$cutLen,$c,$source['raw_qr'],$actor->username,$token,$adjustment));
+                if($reserved>$actual) throw B3Exception::make('RESERVATION_SHORTAGE',$this->parameters->shortageMessage($reserved-$actual),409);
+                $c=$this->calc->partialCut((int)$p['SoDau'],(int)$p['SoCuoi'],$cutLen);
+                $historyId=$this->exec->insertCut($this->cutHistory($detailId,(int)$p['id'],'CUON_LE',$cutLen,$c,$source['raw_qr'],$actor->username,$token));
                 $this->exec->updatePartial((int)$p['id'],$c['soDauSau'],$c['soCuoiSau'],$c['remainingLength']===0?'HET':'ACTIVE');
             }
             $this->recordOperation('CUT',$historyId,$planId,$itemId,$token,$actor,$before);
@@ -135,28 +133,6 @@ class ExecutionService
             'TruocJson'=>json_encode($before,JSON_THROW_ON_ERROR),
             'SauJson'=>json_encode(['version'=>1,'history'=>$history,'reel'=>$reel,'group'=>$group],JSON_THROW_ON_ERROR),
         ]);
-    }
-
-    private function markerAdjustment(array $partial, array $calculation, ?int $endValue, ?int $direction): ?string
-    {
-        if ($endValue === null || $direction === null) return null;
-
-        $start = (int)$partial['SoDau'];
-        $end = (int)$partial['SoCuoi'];
-        $oldDirection = $start < $end ? 1 : -1;
-        $changed = [];
-        if ($endValue !== $end) $changed[] = 'so_cuoi';
-        if ($direction !== $oldDirection) $changed[] = 'chieu';
-        if (!$changed) return null;
-
-        // Preserve the database markers before rebasing; the normal history fields use the confirmed markers.
-        return json_encode([
-            'phien_ban' => 1,
-            'truoc_dieu_chinh' => ['so_dau' => $start, 'so_cuoi' => $end, 'chieu' => $oldDirection],
-            'sau_dieu_chinh' => ['so_dau' => $calculation['soDauTruoc'], 'so_cuoi' => $calculation['soCuoiTruoc'], 'chieu' => $calculation['heSoChieu']],
-            'truong_nguoi_dung_thay_doi' => $changed,
-            'so_dau_tinh_lai' => $start !== $calculation['soDauTruoc'],
-        ], JSON_THROW_ON_ERROR);
     }
 
     private function cutHistory(int $detailId,int $partialId,string $kind,int $len,array $c,string $raw,string $user,string $token,?string $markerAdjustment=null):array

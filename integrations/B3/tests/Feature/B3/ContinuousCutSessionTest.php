@@ -72,18 +72,16 @@ class ContinuousCutSessionTest extends TestCase
 
     public static function startingReels(): array
     {
-        return ['full forward' => [false, 1, 1000, [900, 750, 700]],
+        return ['full forward' => [false, 1, 500, [400, 250, 200]],
             'partial forward' => [true, 1, 1000, [900, 750, 700]],
-            'full reverse' => [false, -1, 500, [600, 750, 800]],
             'partial reverse' => [true, -1, 500, [600, 750, 800]]];
     }
 
     public static function worklistMarkerCases(): array
     {
         return [
-            'full forward' => [false, 1, 1000],
+            'full forward' => [false, 1, 500],
             'partial forward' => [true, 1, 1000],
-            'full reverse from zero' => [false, -1, 0],
             'partial reverse from zero' => [true, -1, 0],
         ];
     }
@@ -139,7 +137,7 @@ class ContinuousCutSessionTest extends TestCase
             $this->assertIsArray($state);
             $this->assertSame('CUON_LE', $state['source']['source_type']);
             $this->assertSame($ends[$index], $state['current_end']);
-            $this->assertSame($direction === 1 ? 500 : 1000, $state['current_start']);
+            $this->assertSame($partial ? ($direction === 1 ? 500 : 1000) : 0, $state['current_start']);
             $this->assertSame($direction, $state['direction']);
             $this->assertSame([400, 250, 200][$index], $state['remaining_length']);
             $this->assertSame($index < 2, $state['active']);
@@ -256,7 +254,7 @@ class ContinuousCutSessionTest extends TestCase
         $state = $this->scan();
         DB::table('KeHoachCatChiTiet')->where('id', 60)->update(['ChieuDaiCanCat' => 125]);
         $this->postJson('/api/b3/execute/cut', $this->payload($state, 60, ['expected_cut_length' => 100]))
-            ->assertStatus(409)->assertJsonPath('error_code', 'STALE_DATA');
+            ->assertStatus(409)->assertJsonPath('error_code', 'SOURCE_STATE_CHANGED');
         $this->assertSame(0, DB::table('LichSuCat')->count());
     }
 }

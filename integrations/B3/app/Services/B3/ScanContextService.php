@@ -8,7 +8,7 @@ use Illuminate\Support\Str;
 
 class ScanContextService
 {
-    public function __construct(private QrResolver $qr, private PlanRepository $plans, private InventoryRepository $inventory, private CutSessionService $cutSession) {}
+    public function __construct(private QrResolver $qr, private PlanRepository $plans, private InventoryRepository $inventory, private CutSessionService $cutSession, private ReelParameters $parameters) {}
 
     public function resolve(string $rawQr, ?int $planId, int $userId): array
     {
@@ -65,12 +65,16 @@ class ScanContextService
             if($matchedProduct) throw B3Exception::make('NO_AVAILABLE_ACTION','Sản phẩm này không còn công việc phù hợp cần thực hiện.',422);
             throw B3Exception::make($planId?'QR_NOT_IN_PLAN':'NO_MATCHING_PLAN',$planId?'Sản phẩm quét không thuộc kế hoạch đang thực hiện.':'Không có kế hoạch phù hợp với sản phẩm vừa quét.',422);
         }
-        return ['source'=>$source,'source_version'=>$this->cutSession->version($source),'candidate_contexts'=>$candidate,'selected_context'=>count($candidate)===1?$candidate[0]:null,'operation_token'=>(string)Str::uuid()];
+        $shortage=$this->parameters->reservationShortage($source);
+        return ['source'=>$source,'parameters'=>$this->parameters->forSource($source),'reservation_shortage'=>$shortage,
+            'end_reason'=>$shortage>0?$this->parameters->shortageMessage($shortage):null,
+            'source_version'=>$this->cutSession->version($source),'candidate_contexts'=>$candidate,'selected_context'=>count($candidate)===1?$candidate[0]:null,'operation_token'=>(string)Str::uuid()];
     }
 
     private function groupsForSource(array $item,array $source): array
     {
         $out=[];
+        $shortage=$this->parameters->reservationShortage($source);
         $actualPartial=$source['source_type']==='CUON_LE'?abs((int)$source['partial']['SoCuoi']-(int)$source['partial']['SoDau']):null;
         $std=(int)($item['standard_length']??0);
         foreach($item['groups'] as $g){
@@ -83,7 +87,7 @@ class ScanContextService
             }else{
                 if((int)($g['ton_cuon_le_id']??0)!==(int)$source['ton_cuon_le_id']) continue;
             }
-            $details=array_map(function($d)use($actualPartial){$d['selectable']=(int)$d['done']===0 && ($actualPartial===null || (int)$d['ChieuDaiCanCat']<=$actualPartial);return$d;},$g['details']);
+            $details=array_map(function($d)use($actualPartial,$shortage){$d['selectable']=$shortage===0 && (int)$d['done']===0 && ($actualPartial===null || (int)$d['ChieuDaiCanCat']<=$actualPartial);return$d;},$g['details']);
             $out[]=['id'=>$g['id'],'ton_cuon_le_id'=>$g['ton_cuon_le_id'],'details'=>$details];
         }
         return $out;

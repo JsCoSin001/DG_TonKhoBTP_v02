@@ -21,6 +21,7 @@ class CutSessionService
         private B3Transaction $tx,
         private OperationLedgerRepository $ledger,
         private ExecutionRevisionRepository $revisions,
+        private ReelParameters $parameters,
     ) {}
 
     public function version(array $source): string
@@ -84,9 +85,11 @@ class CutSessionService
             throw B3Exception::make('SOURCE_STATE_CHANGED', 'Cuộn không còn phù hợp với nhóm cắt đang thực hiện.', 409);
         }
         $partial = $source['source_type'] === 'CUON_LE' ? $source['partial'] : null;
-        $remaining = $partial ? abs((int)$partial['SoCuoi'] - (int)$partial['SoDau']) : (int)$source['chieu_dai_1cuon'];
-        $group['details'] = array_map(function($d) use ($remaining) {
-            $d['selectable'] = !$d['done'] && $d['ChieuDaiCanCat'] <= $remaining;
+        $parameters=$this->parameters->forSource($source);
+        $shortage=$this->parameters->reservationShortage($source);
+        $remaining = $parameters['length'];
+        $group['details'] = array_map(function($d) use ($remaining,$shortage) {
+            $d['selectable'] = $shortage===0 && !$d['done'] && $d['ChieuDaiCanCat'] <= $remaining;
             return $d;
         }, $group['details']);
         $hasChoice = count(array_filter($group['details'], fn($d) => $d['selectable'])) > 0;
@@ -94,15 +97,16 @@ class CutSessionService
         if (!$partial && ((int)$source['full']['actual'] <= 0
             || $item['standard_length'] !== $source['chieu_dai_1cuon'])) $active = false;
         $reason = $remaining === 0 ? 'Cuộn đã hết dây.' : ($hasChoice ? 'Kế hoạch không còn hiệu lực.' : 'Không còn đoạn cắt phù hợp trong nhóm đang thực hiện.');
+        if ($shortage>0) $reason=$this->parameters->shortageMessage($shortage);
         return [
             'source' => $source, 'source_version' => $this->version($source),
             'context' => ['plan' => ['id' => $planId, 'ma_ke_hoach' => $planState['plan']['MaKeHoach']],
                 'item' => $item, 'groups' => [$group],
                 'available_actions' => [$partial ? 'CUT_PARTIAL_REEL' : 'CUT_FULL_REEL']],
-            'current_start' => $partial ? (int)$partial['SoDau'] : null,
-            'current_end' => $partial ? (int)$partial['SoCuoi'] : null,
-            'direction' => $partial ? ((int)$partial['SoDau'] === (int)$partial['SoCuoi']
-                ? (int)($last['HeSoChieu'] ?? 1) : ((int)$partial['SoDau'] < (int)$partial['SoCuoi'] ? 1 : -1)) : null,
+            'parameters'=>$parameters, 'reservation_shortage'=>$shortage,
+            'current_start' => $parameters['start'],
+            'current_end' => $parameters['end'],
+            'direction' => $parameters['length']===0 ? (int)($last['HeSoChieu']??1) : $parameters['direction'],
             'remaining_length' => $remaining, 'active' => $active, 'end_reason' => $active ? null : $reason,
             'operation_token' => (string)Str::uuid(),
             'operation_status' => $last ? 'SAVED' : ($token ? 'NOT_FOUND' : null),

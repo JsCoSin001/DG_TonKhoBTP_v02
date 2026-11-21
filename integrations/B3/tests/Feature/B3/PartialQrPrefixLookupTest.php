@@ -20,31 +20,6 @@ class PartialQrPrefixLookupTest extends TestCase
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
         DB::purge('sqlite');
         $this->createFactoryFlowSchema();
-        // These audit/version tables belong to the separate execution-edit SQL migration.
-        // The legacy factory-flow test schema does not define them.
-        Schema::create('B3ThaoTac', function (Blueprint $t) {
-            $t->increments('ThuTu');
-            $t->string('MaThaoTac')->unique();
-            $t->string('Loai');
-            $t->unsignedInteger('LichSu_ID');
-            $t->unsignedInteger('KeHoach_ID');
-            $t->unsignedInteger('KeHoachHang_ID');
-            $t->unsignedInteger('TonCuonLe_ID')->nullable();
-            $t->unsignedInteger('TTCuonDay_ID');
-            $t->unsignedInteger('QuyCachCuonChan_ID')->nullable();
-            $t->text('RawQr');
-            $t->unsignedInteger('NguoiGuiGoc_ID');
-            $t->string('NguoiGuiGoc');
-            $t->string('TrangThai')->default('ACTIVE');
-            $t->text('TruocJson');
-            $t->text('SauJson');
-        });
-        Schema::create('B3PhienBanDuLieu', function (Blueprint $t) {
-            $t->string('Khoa')->primary();
-            $t->unsignedInteger('GiaTri');
-        });
-        DB::table('B3PhienBanDuLieu')->insert(['Khoa' => 'FACTORY', 'GiaTri' => 0]);
-
         DB::table('users')->insert(['user_id' => 1, 'username' => 'worker', 'password_hash' => 'x', 'is_active' => 1]);
         DB::table('DanhSachMaSP')->insert(['id' => 1, 'Ten' => 'SP', 'Ma' => 'SP']);
         DB::table('TTThanhPham')->insert([

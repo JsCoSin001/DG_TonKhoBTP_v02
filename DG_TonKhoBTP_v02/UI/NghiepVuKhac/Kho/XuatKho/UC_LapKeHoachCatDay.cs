@@ -766,6 +766,13 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 : model.TrangThai;
 
             row.Cells[COL_CHI_TIET].Value = model.DaTonTaiTrongDB ? "Chi tiết" : "—";
+            if (model.LoaiDong == LapKeHoachCatDay_LoaiDong.CuonLe && model.ThieuDatTruoc > 0)
+            {
+                string shortage = "Thiếu " + model.ThieuDatTruoc + " m so với đặt trước; cần xử lý kế hoạch trước khi cắt tiếp.";
+                row.Cells[COL_TRANG_THAI].Value = model.TrangThai + " | Thiếu đặt trước";
+                row.Cells[COL_TRANG_THAI].ToolTipText = shortage;
+                row.Cells[COL_TON_CON_LAI].ToolTipText = shortage;
+            }
             row.Cells[COL_CAT_LE].Value = TaoNhanNutCatLe(model);
             row.Cells[COL_XOA].Value = "Xóa";
         }

@@ -1,0 +1,91 @@
+param([string]$TestAssemblyPath)
+. "$PSScriptRoot/ExecutionEdit.TestSupport.ps1" -TestAssemblyPath $TestAssemblyPath
+Add-Type -ReferencedAssemblies System.Windows.Forms,System,System.Core -TypeDefinition @'
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+public static class EEReconciliationFormDriver {
+    public static Task<bool> StartSave(Form form) {
+        var previous=SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+        try { return (Task<bool>)form.GetType().GetMethod("SaveAsync",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(form,null); }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); }
+    }
+}
+'@
+$flags=[Reflection.BindingFlags]'Instance,NonPublic'
+$first='11111111-1111-4111-8111-111111111111';$second='22222222-2222-4222-8222-222222222222'
+foreach($case in @(@(100,70,330),@(120,50,330),@(120,70,310))) {
+    $path=$null;$form=$null
+    try {
+        $path=New-EEReconciliationFixture
+        $q=New-EEObject 'ExecutionDetailQuery' @([long]1,[long]40,$null,[long]70)
+        $form=New-EEForm $q 'Wire 500 m';$form.ShowInTaskbar=$false;$form.StartPosition='Manual';$form.Location=[Drawing.Point]::new(-30000,-30000)
+        $ask=[Func[string,Windows.Forms.MessageBoxButtons,Windows.Forms.DialogResult]]{param($t,$b) [Windows.Forms.DialogResult]::Yes}
+        $form.GetType().GetProperty('DialogPrompt',$flags).SetValue($form,$ask)
+        $form.Show();[Windows.Forms.Application]::DoEvents()
+        $grid=$form.Controls.Find('grvDsChiTietCuon',$true)[0]
+        $length=$form.Controls.Find('textBox2',$true)[0];$start=$form.Controls.Find('tbxSoDau_Sua',$true)[0];$end=$form.Controls.Find('tbxSoCuoi_Sua',$true)[0]
+        $confirm=$form.Controls.Find('btnXacNhanDoiChieu',$true)[0];$previous=$form.Controls.Find('btnKiemTraLanTruoc',$true)[0]
+        Assert-EE ($confirm -ne $null -and $previous -ne $null) 'Reconciliation can be confirmed and followed backwards on the actual form'
+        $reason=$form.Controls.Find('rtbLyDoSua',$true)[0];$reason.Text='Physical reel measured'
+        $grid.CurrentCell=$grid.Rows[1].Cells[0]
+        Assert-EE ($start.Text -eq '0' -and $end.Text -eq '350') 'Editor always describes remaining markers after the selected cut'
+        $length.Text=[string]$case[1];$end.Text=[string]$case[2];$confirm.PerformClick()
+        $preview=$form.GetType().GetField('_reconciliationPreview',$flags).GetValue($form)
+        if($case[0] -ne 100) {
+            Assert-EE (-not $preview.Valid -and $preview.ErrorsByKey.ContainsKey($first)) 'Confirmed unchanged 50 still detects the earlier error'
+            $previous.PerformClick()
+            Assert-EE ($grid.CurrentRow.Tag.OperationToken -eq $first) 'The previous button follows operation order'
+            $length.Text=[string]$case[0];$end.Text=[string](500-$case[0]);$confirm.PerformClick()
+        }
+        $preview=$form.GetType().GetField('_reconciliationPreview',$flags).GetValue($form)
+        Assert-EE $preview.Valid 'Both measured observations reconcile'
+        Assert-EE ($form.Controls.Find('tbxXemTruocDoiChieu',$true)[0].Text.Contains([string]$case[2])) 'The user can read the proposed physical stock before saving'
+        $save=$form.Controls.Find('btnLuuThayDoi',$true)[0];Assert-EE $save.Enabled 'Valid confirmed physical changes can be saved'
+        if($case[0] -eq 120 -and $case[1] -eq 50) {
+            $bitmap=New-Object Drawing.Bitmap($form.Width,$form.Height)
+            try {$form.DrawToBitmap($bitmap,[Drawing.Rectangle]::new(0,0,$form.Width,$form.Height));$bitmap.Save((Join-Path (Get-Location) '.superpowers/sdd/2026-11-20-doi-chieu-thuc-te-cat-day/ui-reconciliation.png'))}finally{$bitmap.Dispose()}
+        }
+        $task=[EEReconciliationFormDriver]::StartSave($form)
+        $deadline=[DateTime]::UtcNow.AddSeconds(15)
+        while(-not $task.IsCompleted -and [DateTime]::UtcNow -lt $deadline){[Windows.Forms.Application]::DoEvents();Start-Sleep -Milliseconds 10}
+        Assert-EE ($task.IsCompleted -and $task.GetAwaiter().GetResult()) ('Save completes through the actual async form handler: '+$form.Controls.Find('lblTacDong',$true)[0].Text)
+        Assert-EE ((Get-EEScalar 'SELECT SoCuoi FROM TonCuonLe WHERE id=70') -eq $case[2]) 'Form persists the physical remaining length'
+        Assert-EE (-not $save.Enabled) 'Saved draft is cleared'
+        $grid.CurrentCell=$grid.Rows[1].Cells[0];$confirm.PerformClick()
+        Assert-EE (-not $save.Enabled) 'Confirming unchanged values alone never creates a fake save'
+        $length.Text='70.5';$confirm.PerformClick();Assert-EE (-not $save.Enabled) 'Fractional metres cannot be confirmed or saved'
+    } finally {if($form){$form.Dispose()};if($path){Close-ExecutionEditFixture $path}}
+}
+$path=$null;$form=$null
+try {
+    $path=New-EEReconciliationFixture
+    Invoke-EESql "INSERT INTO KeHoach(id,MaKeHoach,NgayKeHoach,Users_id) VALUES(2,'KH-OTHER','2026-11-20',1); INSERT INTO KeHoachHang(id,KeHoach_ID,DanhSachMaSP_ID) VALUES(41,2,1); INSERT INTO KeHoachCatNhom(id,KeHoachHang_ID,TonCuonLe_ID) VALUES(49,41,70); INSERT INTO KeHoachCatChiTiet(id,KeHoachCatNhom_ID,ChieuDaiCanCat) VALUES(59,49,30);"
+    $b3=Invoke-EEB3 $path cut @{raw_qr='LE-001';ke_hoach_id=2;ke_hoach_hang_id=41;group_id=49;detail_id=59;operation_token='33333333-3333-4333-8333-333333333333'};Assert-EE $b3.ok 'Cross-plan UI fixture'
+    $q=New-EEObject 'ExecutionDetailQuery' @([long]1,[long]40,$null,[long]70)
+    $form=New-EEForm $q 'Cross-plan wire';$form.ShowInTaskbar=$false;$form.StartPosition='Manual';$form.Location=[Drawing.Point]::new(-30000,-30000);$form.Show();[Windows.Forms.Application]::DoEvents()
+    $grid=$form.Controls.Find('grvDsChiTietCuon',$true)[0]
+    Assert-EE ($grid.Rows.Count -eq 3) 'Cross-plan dependencies are available without leaving the form'
+    $grid.CurrentCell=$grid.Rows[2].Cells[0]
+    Assert-EE ($grid.Rows[2].Cells['colTrangThai'].ReadOnly -and -not $form.Controls.Find('cbxNguoiThucHien',$true)[0].Enabled) 'Cross-plan expansion does not broaden undo or performer edits'
+    $form.Controls.Find('tbxSoCuoi_Sua',$true)[0].Text='300';$form.Controls.Find('btnXacNhanDoiChieu',$true)[0].PerformClick()
+    $form.Controls.Find('btnKiemTraLanTruoc',$true)[0].PerformClick()
+    $form.Controls.Find('tbxSoCuoi_Sua',$true)[0].Text='330';$form.Controls.Find('btnXacNhanDoiChieu',$true)[0].PerformClick()
+    $form.Controls.Find('btnKiemTraLanTruoc',$true)[0].PerformClick()
+    $form.Controls.Find('textBox2',$true)[0].Text='120';$form.Controls.Find('tbxSoCuoi_Sua',$true)[0].Text='380';$form.Controls.Find('btnXacNhanDoiChieu',$true)[0].PerformClick()
+    $preview=$form.GetType().GetField('_reconciliationPreview',$flags).GetValue($form)
+    Assert-EE ($preview.Valid -and $preview.Rows[2].Proposed.AfterEnd -eq 300) 'Backward observations reconcile across plan boundaries'
+    Invoke-EESql "UPDATE B3PhienBanDuLieu SET GiaTri=GiaTri+1 WHERE Khoa='FACTORY'"
+    $form.GetType().GetMethod('ReloadPreservingDraft',$flags).Invoke($form,@())
+    Assert-EE ($form.Controls.Find('textBox2',$true)[0].Text -eq '120' -and -not $form.Controls.Find('btnLuuThayDoi',$true)[0].Enabled) 'Reload keeps measured input but requires re-confirmation'
+    $form.Scale([Drawing.SizeF]::new(1.5,1.5));[Windows.Forms.Application]::DoEvents()
+    foreach($name in @('btnXacNhanDoiChieu','btnKiemTraLanTruoc')) {
+        $control=$form.Controls.Find($name,$true)[0]
+        Assert-EE ($control.Right -le $control.Parent.ClientSize.Width -and $control.Bottom -le $control.Parent.ClientSize.Height) ('Actions remain inside their layout at 150 percent scale: '+$name+' '+$control.Bounds+' parent '+$control.Parent.ClientSize)
+    }
+    $bitmap=New-Object Drawing.Bitmap($form.Width,$form.Height)
+    try {$form.DrawToBitmap($bitmap,[Drawing.Rectangle]::new(0,0,$form.Width,$form.Height));$bitmap.Save((Join-Path (Get-Location) '.superpowers/sdd/2026-11-20-doi-chieu-thuc-te-cat-day/ui-reconciliation-150.png'))}finally{$bitmap.Dispose()}
+} finally {if($form){$form.Dispose()};if($path){Close-ExecutionEditFixture $path}}
+Write-Output 'PASS: actual form saves all three cases; backward cross-plan confirmation, stale reload, invalid input and 150-percent layout'

@@ -1,4 +1,4 @@
-. "$PSScriptRoot/ExecutionEdit.TestSupport.ps1"
+﻿. "$PSScriptRoot/ExecutionEdit.TestSupport.ps1"
 $path=$null;$form=$null
 $output=Join-Path $PSScriptRoot '../artifacts/execution-edit'
 $null=New-Item -ItemType Directory -Path $output -Force
@@ -33,7 +33,7 @@ try {
         if($case -eq 'convert') {
             $end=$form.Controls.Find('tbxSoCuoi_Sua',$true)[0]
             $remaining=$form.Controls.Find('tbxSoDau_SoCuoi_ConLai_DB',$true)[0]
-            Assert-EE ($end.Visible -and $end.ReadOnly -and $end.Text -eq '1000' -and $remaining.Text.Contains('800')) 'Converted reel exposes its cut base and saved remainder'
+            Assert-EE ($end.Visible -and -not $end.ReadOnly -and $end.Text -eq '800' -and $remaining.Text.Contains('800')) 'Converted reel exposes editable remaining physical markers beside saved history'
         }
         $bitmap=New-Object Drawing.Bitmap($form.Width,$form.Height)
         try { $form.DrawToBitmap($bitmap,(New-Object Drawing.Rectangle(0,0,$form.Width,$form.Height)));$bitmap.Save((Join-Path $output ($case+'.png')),[Drawing.Imaging.ImageFormat]::Png) } finally {$bitmap.Dispose()}

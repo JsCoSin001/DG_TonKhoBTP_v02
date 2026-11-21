@@ -1,4 +1,4 @@
-param([string]$Case='All',[string]$TestAssemblyPath)
+﻿param([string]$Case='All',[string]$TestAssemblyPath)
 . "$PSScriptRoot/ExecutionEdit.TestSupport.ps1" -TestAssemblyPath $TestAssemblyPath
 $flags=[Reflection.BindingFlags]'Instance,NonPublic'
 $ucType=$script:EEAssembly.GetType('DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho.UC_LapKeHoachCatDay',$true)
@@ -81,7 +81,7 @@ foreach($name in @('Conversion','PendingDelete','Orphan','MarkerPreview','Previe
         elseif($name -eq 'PreviewSelection') {
             $null=Add-EETestCut $path
             $type=$script:EEAssembly.GetType('DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho.Frm_ChiTietThucHienKeHoach',$true)
-            $form=New-EEForm $q 'Review';$form.CreateControl()
+            $form=New-EEForm $q 'Review';$form.ShowInTaskbar=$false;$form.StartPosition='Manual';$form.Location=[Drawing.Point]::new(-30000,-30000);$form.Show();[Windows.Forms.Application]::DoEvents()
             $form.Controls.Find('cbxNguoiThucHien',$true)[0].SelectedValue='inactive'
             $form.Controls.Find('rtbLyDoSua',$true)[0].Text='Correct performer'
             $save=$form.Controls.Find('btnLuuThayDoi',$true)[0]

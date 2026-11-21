@@ -72,8 +72,8 @@ foreach($name in @('Binding','Input','ReasonSave','MarkerConfirm','MarkerSave','
             Assert-EE ((Control 'lblTenSP').Text -eq 'Actual product') 'Header shows the product passed from the clicked planning row'
             $scopeHeader=(Control 'lblThongTinSP').Text
             Assert-EE ($scopeHeader.Contains('LE-001') -and $scopeHeader.Contains('650') -and $scopeHeader.Contains('1/2')) 'Header identifies the selected partial reel, current stock and scoped execution progress'
-            Assert-EE ($grid.Rows.Count -eq 2 -and $grid.Columns.Count -eq 6) 'Designer grid shows all execution rows and six existing columns'
-            foreach($key in $captions.Keys){Assert-EE ((Control $key).Text -eq $captions[$key]) ('Static label unchanged: '+$key)}
+            Assert-EE ($grid.Rows.Count -eq 2 -and $grid.Columns.Contains('colChieuDaiThucTe') -and $grid.Columns.Contains('colDoiChieu')) 'Grid separates planned and actual lengths and reconciliation state'
+            Assert-EE ((Control 'tbxSoDau_SoCuoi_DB').ReadOnly -and -not (Control 'textBox1').Enabled) 'Stored history remains separate and read-only'
             Assert-EE ($person.SelectedValue -eq 'worker') 'Selected executed row binds performer'
             Assert-EE (-not (Control 'dtNgayThucHien').Enabled) 'Stored date and time cannot be edited'
             Assert-EE ((Control 'tbxQr').ReadOnly -and (Control 'tbxNguonNhap').ReadOnly) 'Source and QR remain read-only'
@@ -84,23 +84,23 @@ foreach($name in @('Binding','Input','ReasonSave','MarkerConfirm','MarkerSave','
             Assert-EE ((Control 'lblTenSP').Text -eq 'Actual product' -and (Control 'lblThongTinSP').Text -eq $scopeHeader) 'Selecting a segment does not replace the clicked parent row header'
             Assert-EE ($reason.Text -eq 'Shared explanation' -and (Control 'dtNgayThucHien').CustomFormat -eq "'—'") 'Pending row has no invented timestamp and selection keeps explanation'
             $grid.CurrentCell=$grid.Rows[0].Cells[0]
-            Assert-EE ($end.ReadOnly -and $end.Text -eq '800' -and (Control 'tbxSoDau_SoCuoi_ConLai_DB').Text.Contains('650')) 'Cut base and saved historical remainder bind independently'
+            Assert-EE (-not $end.ReadOnly -and $end.Text -eq '650' -and (Control 'tbxSoDau_SoCuoi_ConLai_DB').Text.Contains('650')) 'Physical remaining markers and stored history bind separately'
         }
         elseif($name -eq 'Input') {
             $reason.Text='Check actual marks'
             foreach($invalid in @('','abc','-1','2147483648','10')){
                 $length.Text=$invalid
-                Assert-EE (-not (Save-Form)) ('Invalid cut length refused: '+$invalid)
-                Assert-EE ($errorLabel.Text.Contains('140 m') -and $length.Text -eq $invalid) 'The length error takes priority over the warning and preserves the input'
+                Assert-EE (-not (Save-Form)) ('Unconfirmed or invalid cut length refused: '+$invalid)
+                Assert-EE ($errorLabel.Text.Length -gt 0 -and $length.Text -eq $invalid) 'Validation explains missing confirmation or invalid input and preserves the draft'
                 Assert-EE ((Get-EEScalar 'SELECT SoCuoi FROM TonCuonLe WHERE id=70') -eq 650) 'Invalid input never writes or reuses an older valid draft'
             }
-            $length.Text='140';Assert-EE ((Control 'tbxSoDau_Sua').Text -eq '0' -and $end.Text -eq '660') 'Cut length changes only the end from the pre-cut range'
+            $length.Text='140';$end.Text='660';(Control 'btnXacNhanDoiChieu').PerformClick();Assert-EE ((Control 'tbxSoDau_Sua').Text -eq '0' -and $end.Text -eq '660') 'The user explicitly confirms remaining physical markers'
             $grid.CurrentCell=$grid.Rows[1].Cells[0];$grid.CurrentCell=$grid.Rows[0].Cells[0]
             Assert-EE ($end.Text -eq '660' -and $length.Text -eq '140') 'Cut draft survives selecting another segment'
         }
         elseif($name -eq 'ReasonSave') {
             $person.SelectedValue='inactive'
-            Assert-EE ((Control 'btnLuuThayDoi').Enabled) 'Save stays available to report incomplete reason'
+            Assert-EE (-not (Control 'btnLuuThayDoi').Enabled) 'Save waits for the required reason'
             Assert-EE (-not (Save-Form)) 'Blank explanation prevents Save'
             Assert-EE ($errorLabel.Text.Length -gt 0) 'Blank reason is explained by dynamic label'
             $reason.Text='Correct performer after checking the record'
@@ -174,7 +174,7 @@ foreach($name in @('Binding','Input','ReasonSave','MarkerConfirm','MarkerSave','
             Assert-EE (-not $closeArgs.Cancel -and (Get-EEScalar 'SELECT NguoiThucHien FROM LichSuCat') -eq 'worker') 'Close without saving replaces discard button and never writes'
         }
         elseif($name -eq 'Conversion') {
-            Assert-EE ($end.ReadOnly -and $end.Text -eq '1000' -and (Control 'tbxSoDau_SoCuoi_ConLai_DB').Text.Contains('800')) 'Converted reel exposes its cut base and saved 800m remainder'
+            Assert-EE (-not $end.ReadOnly -and $end.Text -eq '800' -and (Control 'tbxSoDau_SoCuoi_ConLai_DB').Text.Contains('800')) 'Converted reel exposes its actual 800m remaining markers'
             $executed.Cells['colTrangThai'].Value='Chưa thực hiện';$reason.Text='Conversion recorded by mistake'
             Assert-EE (Save-Form) 'Conversion can be undone from generated partial scope'
             Assert-EE ($form.IsDisposed -and (Get-EEScalar "SELECT COUNT(*) FROM TonCuonLe WHERE id=$generatedReel") -eq 0) 'Removing generated scope closes form after a successful atomic save'

@@ -15,55 +15,28 @@ try {
     Assert-EE ($snapshot.Rows[0].ActualCutLength -eq 150) 'Load returns the actual cut length separately from the planned length'
     $form=New-EEForm $query 'Wire'
     try {
-        $form.ShowInTaskbar=$false
-        $form.StartPosition=[Windows.Forms.FormStartPosition]::Manual
-        $form.Location=[Drawing.Point]::new(-30000,-30000)
-        $form.Opacity=0
-        $form.Show()
-        [Windows.Forms.Application]::DoEvents()
+        $form.ShowInTaskbar=$false;$form.StartPosition='Manual';$form.Location=[Drawing.Point]::new(-30000,-30000);$form.Show();[Windows.Forms.Application]::DoEvents()
         $grid=$form.Controls.Find('grvDsChiTietCuon',$true)[0]
-        $actual=$form.Controls.Find('textBox1',$true)[0]
-        $length=$form.Controls.Find('textBox2',$true)[0]
-        $start=$form.Controls.Find('tbxSoDau_Sua',$true)[0]
-        $end=$form.Controls.Find('tbxSoCuoi_Sua',$true)[0]
-        $direction=$form.Controls.Find('cbxChieu',$true)[0]
-        $impact=$form.Controls.Find('lblTacDong',$true)[0]
-        $reason=$form.Controls.Find('rtbLyDoSua',$true)[0]
-        $warning='Các thay đổi này sẽ khiến mốc đầu/cuối các đoạn khác có thể thay đổi. Kiểm tra kỹ trên dây trước khi lưu.'
+        $actual=$form.Controls.Find('textBox1',$true)[0];$length=$form.Controls.Find('textBox2',$true)[0]
+        $start=$form.Controls.Find('tbxSoDau_Sua',$true)[0];$end=$form.Controls.Find('tbxSoCuoi_Sua',$true)[0]
+        $direction=$form.Controls.Find('cbxChieu',$true)[0];$confirm=$form.Controls.Find('btnXacNhanDoiChieu',$true)[0]
+        $form.Controls.Find('rtbLyDoSua',$true)[0].Text='Physical measurements'
         $grid.CurrentCell=$grid.Rows[0].Cells[0]
-        Assert-EE ($actual.Text -eq '150' -and $length.Text -eq '150' -and $end.ReadOnly) 'Opening a cut shows both lengths and locks the computed end'
-        Assert-EE ($impact.Text -eq '') 'Opening the form shows no cut impact warning'
-        $direction.SelectedValue=-1
-        Assert-EE ($impact.Text -ceq $warning) 'Changing direction before typing shows the agreed warning'
-        $direction.SelectedValue=1
-        Assert-EE ($impact.Text -eq '') 'Returning to the original direction clears the warning before editing'
+        Assert-EE ($actual.Text -eq '150' -and $length.Text -eq '150' -and -not $end.ReadOnly -and $end.Text -eq '350') 'Editor shows saved actual length and remaining physical markers'
         $grid.CurrentCell=$grid.Rows[1].Cells[0]
-        Assert-EE $length.ReadOnly 'The later cut waits for the earlier length correction'
-        $grid.CurrentCell=$grid.Rows[0].Cells[0]
-        $length.Text='140'
-        Assert-EE ($start.Text -eq '0' -and $end.Text -eq '360') 'Editing the first cut keeps the start'
-        Assert-EE ($impact.Text -ceq $warning) 'Changing cut length shows the agreed warning'
-        $reason.Text='Check the physical reel'
-        [Windows.Forms.Application]::DoEvents()
-        Assert-EE ($impact.Text -ceq $warning) 'Entering a reason preserves the cut impact warning'
-        $wrapped=[Windows.Forms.TextRenderer]::MeasureText($warning,$impact.Font,
-            [Drawing.Size]::new($impact.ClientSize.Width,[int]::MaxValue),[Windows.Forms.TextFormatFlags]::WordBreak)
-        Assert-EE ($impact.ClientSize.Height -ge $wrapped.Height) 'The warning fits the label at the default form size'
-        $direction.SelectedValue=-1
-        Assert-EE ($start.Text -eq '360' -and $end.Text -eq '0' -and $length.ReadOnly) '3B swaps existing markers and locks the length'
-        Assert-EE ($impact.Text -ceq $warning) 'The agreed warning stays visible after a 3B reversal'
-        $direction.SelectedValue=1
-        $length.Text='130'
-        Assert-EE ($start.Text -eq '0' -and $end.Text -eq '370' -and -not $length.ReadOnly) 'A second edit replaces the earlier length from the same base'
-        $length.Text='140'
+        Assert-EE (-not $length.ReadOnly) 'A later cut is not locked merely because an earlier actual length differs from plan'
+        $grid.CurrentCell=$grid.Rows[0].Cells[0];$length.Text='140';$end.Text='360';$confirm.PerformClick()
+        $flags=[Reflection.BindingFlags]'Instance,NonPublic'
+        $preview=$form.GetType().GetField('_reconciliationPreview',$flags).GetValue($form)
+        Assert-EE ($preview.Valid -and $preview.Rows[1].Proposed.BeforeEnd -eq 360 -and $preview.Rows[1].Proposed.AfterEnd -eq 260) 'Forward preview propagates an explicitly confirmed correction'
         $grid.CurrentCell=$grid.Rows[1].Cells[0]
-        Assert-EE ($end.Text -eq '360' -and -not $length.ReadOnly) 'The second cut starts from the corrected first cut'
-        $direction.SelectedValue=-1
-        Assert-EE ($start.Text -eq '360' -and $end.Text -eq '0') 'A direction change before typing swaps the base'
-        $length.Text='110'
-        Assert-EE ($start.Text -eq '360' -and $end.Text -eq '110') 'A cut entered after reversal keeps the reversed start'
+        $length.Text='110';$start.Text='360';$end.Text='110';$direction.SelectedValue=-1
+        $form.Controls.Find('chkXacNhanDoiMoc',$true)[0].Checked=$true;$confirm.PerformClick()
+        $preview=$form.GetType().GetField('_reconciliationPreview',$flags).GetValue($form)
+        Assert-EE ($preview.Valid -and $preview.Rows[1].Proposed.AfterStart -eq 360 -and $preview.Rows[1].Proposed.AfterEnd -eq 110) 'An explicitly confirmed reversed boundary preserves physical length'
         $grid.CurrentCell=$grid.Rows[0].Cells[0]
-        Assert-EE ($length.Text -eq '140' -and $end.Text -eq '360') 'Each cut keeps its own draft when switching rows'
+        Assert-EE ($length.Text -eq '140' -and $end.Text -eq '360') 'Each cut keeps its measured draft when switching rows'
+        Assert-EE ((Get-EEScalar 'SELECT SoCuoi FROM TonCuonLe WHERE id=70') -eq 250) 'UI confirmation does not write before Save'
     } finally { $form.Dispose() }
     $request=New-EERequest $snapshot
     $edit=New-EEObject 'CutLengthEdit'

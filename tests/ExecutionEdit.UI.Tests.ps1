@@ -1,4 +1,4 @@
-. "$PSScriptRoot/ExecutionEdit.TestSupport.ps1"
+﻿. "$PSScriptRoot/ExecutionEdit.TestSupport.ps1"
 $path=$null;$form=$null
 try {
     $path=New-ExecutionEditFixture;$null=Add-EETestCut $path
@@ -13,7 +13,7 @@ try {
     Assert-EE ($request.ReelEdits.Count -eq 1 -and $request.ReelEdits[0].NewEnd -eq 2650) 'One physical reel has one editable marker draft'
     $formType=$script:EEAssembly.GetType('DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho.Frm_ChiTietThucHienKeHoach',$true)
     $form=New-EEForm $q 'Cap CV 1x6'
-    $form.CreateControl()
+    $form.ShowInTaskbar=$false;$form.StartPosition='Manual';$form.Location=[Drawing.Point]::new(-30000,-30000);$form.Show();[Windows.Forms.Application]::DoEvents()
     $grid=$form.Controls.Find('grvDsChiTietCuon',$true)[0]
     $person=$form.Controls.Find('cbxNguoiThucHien',$true)[0]
     $time=$form.Controls.Find('dtNgayThucHien',$true)[0]
@@ -25,7 +25,7 @@ try {
     Assert-EE ($form.Controls.Find('btnDieuChinh',$true).Count -eq 0) 'No adjustment-mode button or intermediate popup'
     $person.SelectedValue='inactive'
     Assert-EE ($person.SelectedValue -eq 'inactive') 'Performer can be edited immediately without switching mode'
-    Assert-EE $save.Enabled 'Save can be clicked to display validation errors without a separate impact editor'
+    Assert-EE (-not $save.Enabled) 'Save waits for the required reason'
     $reason=$form.Controls.Find('rtbLyDoSua',$true)[0]
     $reason.Text='Correct performer'
     $deadline=[DateTime]::UtcNow.AddSeconds(6)
@@ -41,7 +41,8 @@ try {
     $length=$form.Controls.Find('textBox2',$true)[0]
     $length.Text='140'
     $start=$form.Controls.Find('tbxSoDau_Sua',$true)[0]
-    Assert-EE ($start.Text -eq '0' -and $end.ReadOnly -and $end.Text -eq '660') 'Cut start stays fixed and the calculated end is read-only'
+    $end.Text='660';$form.Controls.Find('btnXacNhanDoiChieu',$true)[0].PerformClick()
+    Assert-EE ($start.Text -eq '0' -and -not $end.ReadOnly -and $end.Text -eq '660') 'Remaining physical markers are explicit and confirmed'
     Assert-EE ((Get-EEScalar 'SELECT SoCuoi FROM TonCuonLe WHERE id=70') -eq 650) 'Editing fields does not write before Save'
     Write-Output 'PASS: direct edits, read-only time/pending, single reel draft and no implicit writes'
 } finally { if($form){$form.Dispose()};Close-ExecutionEditFixture $path }

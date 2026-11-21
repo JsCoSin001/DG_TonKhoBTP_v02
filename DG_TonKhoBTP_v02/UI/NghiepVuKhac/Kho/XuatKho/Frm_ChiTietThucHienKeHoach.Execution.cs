@@ -30,7 +30,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
         private bool _binding, _saving, _closing, _allowClose;
         internal ExecutionEditResult? LastSaveResult { get; private set; }
         internal Func<string, MessageBoxButtons, DialogResult>? DialogPrompt { get; set; }
-        private bool HasChanges => _draft.HasChanges || _markerInputs.Count != 0 || ChangedCuts().Any();
+        private bool HasChanges => _draft.HasChanges || _markerInputs.Count != 0 || HasUnconfirmedInputs;
 
         internal Frm_ChiTietThucHienKeHoach(ExecutionDetailQuery query, string productName)
             : this(query, productName, ExecutionEdit_DB.Load(query)) { }
@@ -44,6 +44,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             components ??= new Container();
             _previewTimer = new Timer(components) { Interval = 350 };
             ConfigureDataControls();
+            ConfigureReconciliationControls();
             grvDsChiTietCuon.CurrentCellChanged += (s, e) => { if (!_binding) BindSelected(); };
             grvDsChiTietCuon.CurrentCellDirtyStateChanged += (s, e) => {
                 if (grvDsChiTietCuon.IsCurrentCellDirty) grvDsChiTietCuon.CommitEdit(DataGridViewDataErrorContexts.Commit);
@@ -112,13 +113,18 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 cbxChieu.DataSource = new Dictionary<int, string> { [1] = "Chiều thuận", [-1] = "chiều nghịch" }.ToList();
                 cbxChieu.DisplayMember = "Value"; cbxChieu.ValueMember = "Key";
                 grvDsChiTietCuon.Rows.Clear();
-                foreach (var row in _snapshot.Rows)
+                foreach (var row in DisplayRows())
                 {
                     _draft.RowEdits.TryGetValue(row.OperationToken, out var edit);
-                    int i = grvDsChiTietCuon.Rows.Add(row.Quantity, row.Length, row.Description,
-                        row.GroupId.HasValue ? row.GroupId + " / " + row.DetailId : "—", edit?.Undo == true ? "Chưa thực hiện" : row.Status, row.RawQr);
+                    int i = grvDsChiTietCuon.Rows.Add();
                     var r = grvDsChiTietCuon.Rows[i]; r.Tag = row;
-                    r.Cells["colTrangThai"].ReadOnly = !_snapshot.EditingEnabled || !row.Done || row.OperationToken.Length == 0;
+                    r.Cells["colSoLuong"].Value = row.Quantity; r.Cells["colChieuDai"].Value = row.Length;
+                    r.Cells["colNghiepVu"].Value = row.Description;
+                    r.Cells["colNhom"].Value = row.GroupId.HasValue ? row.GroupId + " / " + row.DetailId : "—";
+                    r.Cells["colTrangThai"].Value = edit?.Undo == true ? "Chưa thực hiện" : row.Status;
+                    r.Cells["colMaCuon"].Value = row.RawQr; r.Cells["colMaKeHoach"].Value = row.PlanCode;
+                    r.Cells["colChieuDaiThucTe"].Value = row.ActualCutLength;
+                    r.Cells["colTrangThai"].ReadOnly = !_snapshot.EditingEnabled || !row.IsInRequestedScope || !row.Done || row.OperationToken.Length == 0;
                     if (row.RowKey == key) grvDsChiTietCuon.CurrentCell = r.Cells[0];
                 }
                 if (grvDsChiTietCuon.CurrentCell == null && grvDsChiTietCuon.Rows.Count > 0) grvDsChiTietCuon.CurrentCell = grvDsChiTietCuon.Rows[0].Cells[0];
@@ -160,7 +166,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             var row = SelectedRow(); _binding = true;
             try
             {
-                bool editable = !_saving && _snapshot.EditingEnabled && row?.Done == true && !string.IsNullOrEmpty(row.OperationToken);
+                bool editable = !_saving && _snapshot.EditingEnabled && row?.IsInRequestedScope == true && row.Done && !string.IsNullOrEmpty(row.OperationToken);
                 ExecutionRowEdit? edit = null;
                 if (row != null) _draft.RowEdits.TryGetValue(row.OperationToken, out edit);
                 cbxNguoiThucHien.SelectedValue = edit?.NewPerformerUsername ?? row?.PerformerUsername ?? "";
@@ -202,6 +208,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 }
                 else { tbxSoDau_Sua.Text = tbxSoCuoi_Sua.Text = ""; }
                 rtbLyDoSua.Enabled = !_saving && _snapshot.EditingEnabled;
+                BindReconciliationActions(row);
             }
             finally { _binding = false; }
             if (tabControl1.SelectedTab == tabPage2) LoadAudit();
@@ -238,7 +245,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             var request = _draft.BuildRequest(_changeId);
             foreach (var edit in request.RowEdits) { edit.Reason = edit.Undo ? "MISTAKE" : "INFO"; edit.Note = rtbLyDoSua.Text; }
             foreach (var edit in request.ReelEdits) { edit.Reason = "MARKERS"; edit.Note = rtbLyDoSua.Text; }
-            request.CutEdits.AddRange(ChangedCuts().Select(CutEdit));
+            foreach (var observation in request.CutObservations) observation.Note = rtbLyDoSua.Text;
             return request;
         }
         private string InputError()
@@ -247,25 +254,24 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 if (!_snapshot.Reels.TryGetValue(pair.Key, out var reel) || !TryMarker(reel, pair.Value.End, pair.Value.Direction, out _, out _))
                     return "Mốc cuộn " + (_snapshot.Reels.TryGetValue(pair.Key, out var r) ? r.Code : pair.Key.ToString()) +
                         " không hợp lệ.";
-            foreach (var row in ChangedCuts())
-                if (!ParseLength(_cutInputs[row.OperationToken].Text, out int length) || length != row.Length)
-                    return "Chiều dài cắt của đoạn #" + row.DetailId + " phải bằng " + row.Length + " m theo kế hoạch.";
+            if (HasUnconfirmedInputs) return "Vui lòng xác nhận các thông số đối chiếu vừa nhập trước khi lưu.";
+            if (_reconciliationPreview?.Valid == false) return string.Join(Environment.NewLine, _reconciliationPreview.ErrorsByKey.Values);
             return string.IsNullOrWhiteSpace(rtbLyDoSua.Text) ? "Vui lòng nhập lý do sửa trước khi lưu." : "";
         }
         private void UpdateDraftState()
         {
-            btnLuuThayDoi.Enabled = !_saving && _snapshot.EditingEnabled && HasChanges;
+            btnLuuThayDoi.Enabled = !_saving && _snapshot.EditingEnabled && HasChanges && InputError().Length == 0;
             foreach (DataGridViewRow r in grvDsChiTietCuon.Rows)
             {
                 var row = (ExecutionDetailRow)r.Tag;
                 r.DefaultCellStyle.BackColor = _draft.RowEdits.ContainsKey(row.OperationToken) ||
-                    (_cutInputs.TryGetValue(row.OperationToken, out var input) && CutChanged(row, input)) ?
+                    _draft.Observations.ContainsKey(row.OperationToken) || _editorInputs.ContainsKey(row.OperationToken) ?
                     Color.LightGoldenrodYellow : grvDsChiTietCuon.DefaultCellStyle.BackColor;
             }
         }
         private void Changed()
         {
-            _generation++; _batchImpact = ""; ShowError(""); UpdateDraftState(); _previewTimer.Stop();
+            _generation++; _batchImpact = ""; RefreshLocalReconciliation(); ShowError(""); UpdateDraftState(); _previewTimer.Stop();
             if (HasChanges && InputError().Length == 0) _previewTimer.Start();
         }
         private async Task PreviewAsync()
@@ -275,7 +281,11 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             try
             {
                 var preview = await Task.Run(() => ExecutionEdit_DB.Preview(request));
-                if (!IsDisposed && !_saving && generation == _generation) _batchImpact = preview.Valid ? ConfirmationText(request, preview) : preview.Message;
+                if (!IsDisposed && !_saving && generation == _generation)
+                {
+                    _batchImpact = preview.Valid ? ConfirmationText(request, preview) : preview.Message;
+                    if (preview.Reconciliation != null) { _reconciliationPreview = preview.Reconciliation; RenderReconciliationPreview(); UpdateDraftState(); }
+                }
             }
             catch (Exception) { /* Background checks never interrupt typing. Save checks again and reports failures. */ }
         }
@@ -322,7 +332,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 else
                 {
                     _batchImpact = ConfirmationText(request, preview);
-                    bool confirm = request.CutEdits.Count > 0 || request.ReelEdits.Count > 0 || request.RowEdits.Any(x => x.Undo);
+                    bool confirm = request.CutObservations.Count > 0 || request.CutEdits.Count > 0 || request.ReelEdits.Count > 0 || request.RowEdits.Any(x => x.Undo);
                     if (!confirm || Ask(_batchImpact + Environment.NewLine + Environment.NewLine + "Bạn thực sự muốn lưu?",
                         MessageBoxButtons.YesNo) == DialogResult.Yes)
                     {
@@ -333,7 +343,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                             if (result.Success)
                             {
                                 LastSaveResult = result; success = true; _draft.Reset(); _markerInputs.Clear();
-                                _cutInputs.Clear(); _cutDirections.Clear(); rtbLyDoSua.Clear(); _generation++; _changeId = Guid.NewGuid();
+                                _editorInputs.Clear(); _reconciliationPreview = null; rtbLyDoSua.Clear(); _generation++; _changeId = Guid.NewGuid();
                                 ShowError("");
                                 if (result.NewSnapshot != null && result.NewSnapshot.Rows.Count == 0)
                                 {
@@ -368,7 +378,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             try
             {
                 var latest = ExecutionEdit_DB.Load(_snapshot.Query);
-                if (_draft.RowEdits.Keys.Concat(ChangedCuts().Select(x => x.OperationToken)).Any(t => !latest.Rows.Any(r => r.Done && r.OperationToken == t)) ||
+                if (_draft.RowEdits.Keys.Concat(_draft.Observations.Keys).Concat(_editorInputs.Keys).Any(t => !latest.Rows.Concat(latest.ReelChainRows).Any(r => r.Done && r.OperationToken == t)) ||
                     _markerInputs.Keys.Any(id => !latest.Reels.ContainsKey(id)))
                 { ShowError("Dòng hoặc cuộn đang sửa không còn hiệu lực. Bản nháp vẫn được giữ; đóng không lưu nếu muốn bỏ thay đổi."); return; }
                 if (latest.Rows.Count == 0)

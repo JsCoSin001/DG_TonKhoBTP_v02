@@ -124,6 +124,7 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
         public int DatTruoc { get; set; }
 
         public int TonKhaDung => Math.Max(0, TonThucTe - DatTruoc);
+        public long ThieuDatTruoc => Math.Max(0L, (long)DatTruoc - TonThucTe);
 
         /// <summary>
         /// Giá trị hiển thị cột Chiều dài 1 cuộn.

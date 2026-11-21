@@ -135,6 +135,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 row.PlanId = query.PlanId; row.PlanCode = T(plan.Rows[0], "MaKeHoach");
                 row.PlanStatus = s.PlanStatus; row.IsInRequestedScope = true;
             }
+            foreach (long reelId in s.Reels.Keys) s.ReelBalances[reelId] = ReadReelBalance(conn, tx, reelId);
             return s;
         }
         public static DataTable LoadAudit(long planId, long? reelId, string operationToken)

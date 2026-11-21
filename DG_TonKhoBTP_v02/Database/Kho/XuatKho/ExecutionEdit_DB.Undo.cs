@@ -62,8 +62,8 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
         {
             foreach (var pair in cuts.Remaining)
             {
-                var stock = ReadStockAndReservations(conn, tx, pair.Key);
-                if (stock.Rows.Count != 1 || N(stock.Rows[0], "Reserved") > pair.Value.Length)
+                var stock = ReadReelBalance(conn, tx, pair.Key);
+                if (stock.ReservedLength > pair.Value.Length)
                     throw new ExecutionEditException("REEL:" + pair.Key, "Tồn sau điều chỉnh nhỏ hơn chiều dài đã đặt trước của cuộn.");
             }
         }
@@ -77,7 +77,9 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 var reel = ReadStockAndReservations(conn, tx, reelId);
                 if (reel.Rows.Count != 1) throw new ExecutionEditException("REEL:" + reelId, "Cuộn tồn không còn hợp lệ.");
                 var r = reel.Rows[0]; long length = Math.Abs(N(r, "SoCuoi") - N(r, "SoDau"));
-                if (N(r, "SoDau") < 0 || N(r, "SoCuoi") < 0 || length > int.MaxValue || N(r, "Reserved") > length ||
+                bool actualCorrection = request.CutObservations.Any(o => snapshot.ReelChainRows.Any(x =>
+                    x.OperationToken == o.OperationToken && x.ReelId == reelId));
+                if (N(r, "SoDau") < 0 || N(r, "SoCuoi") < 0 || length > int.MaxValue || (!actualCorrection && N(r, "Reserved") > length) ||
                     T(r, "TrangThai") != (length == 0 ? "HET" : "ACTIVE"))
                     throw new ExecutionEditException("REEL:" + reelId, "Tồn/mốc hoặc đặt trước của cuộn không hợp lệ; không lưu thay đổi.");
             }

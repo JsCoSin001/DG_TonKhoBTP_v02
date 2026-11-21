@@ -65,7 +65,16 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
 
         private static ExecutionReconciliationPlan BuildReconciliation(SQLiteConnection conn, SQLiteTransaction tx,
             ExecutionEditRequest request, ExecutionDetailSnapshot snapshot)
-            => ExecutionReconciliationPlanner.Build(UndoContext(conn, tx, snapshot), request.CutObservations);
+        {
+            var plan = ExecutionReconciliationPlanner.Build(UndoContext(conn, tx, snapshot), request.CutObservations);
+            foreach (var pair in plan.Cuts.Remaining)
+            {
+                var balance = ReadReelBalance(conn, tx, pair.Key);
+                balance.StockLength = pair.Value.Length;
+                plan.Preview.ReelBalances[pair.Key] = balance;
+            }
+            return plan;
+        }
 
         private static void RequireValidReconciliation(ExecutionReconciliationPlan plan)
         {

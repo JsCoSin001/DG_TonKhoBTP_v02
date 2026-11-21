@@ -173,7 +173,6 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                         throw new ExecutionEditException("request", "Các quan sát đã khớp dữ liệu; không có thay đổi để lưu.");
                     var allCuts = MergeCutPlans(cutPlan, reconciliation.Cuts);
                     ValidateCutReservations(conn, tx, cutPlan);
-                    ValidateCutReservations(conn, tx, reconciliation.Cuts);
                     var effects = CaptureAffectedEntities(conn, tx, request, s, undoPlan, allCuts);
                     Exec(conn, tx, @"INSERT INTO B2DieuChinhLanLuu
                         (MaLanLuu,DauVanTayYeuCau,KeHoach_ID,NguoiSua_ID,NguoiSua,KetQuaJson)

@@ -72,11 +72,11 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 var context = UndoContext(conn, tx, snapshot);
                 var plan = ExecutionUndoPlanner.Build(request, context);
                 var cuts = PlanCutLengths(context, request.CutEdits, true);
+                ValidateCutReservations(conn, tx, cuts);
                 var reconciliation = BuildReconciliation(conn, tx, request, snapshot);
                 if (!reconciliation.Preview.Valid)
                     return new ExecutionEditPreview { Reconciliation = reconciliation.Preview, ErrorsByKey = reconciliation.Preview.ErrorsByKey };
                 cuts = MergeCutPlans(cuts, reconciliation.Cuts);
-                ValidateCutReservations(conn, tx, cuts);
                 var preview = new ExecutionEditPreview { Valid = true, UndoPlan = plan, Reconciliation = reconciliation.Preview };
                 foreach (var restore in plan.ReelRestores)
                 {
@@ -105,6 +105,9 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 foreach (var pair in cuts.Remaining)
                     preview.ImpactByReelId[pair.Key] = "Cuộn " + snapshot.Reels[pair.Key].Code + ": tồn sau điều chỉnh " +
                         pair.Value + " · " + pair.Value.Length + " m.";
+                foreach (var balance in reconciliation.Preview.ReelBalances.Values.Where(x => x.Shortage > 0))
+                    preview.ImpactByReelId[balance.ReelId] += " Đặt trước " + balance.ReservedLength + " m; thiếu " + balance.Shortage +
+                        " m. Vẫn lưu tồn thực tế; xử lý lại kế hoạch trước khi cắt tiếp.";
                 tx.Commit(); return preview;
             }
             catch (ExecutionEditException ex) { return new ExecutionEditPreview { ErrorsByKey = new Dictionary<string, string> { [ex.Key] = ex.Message } }; }

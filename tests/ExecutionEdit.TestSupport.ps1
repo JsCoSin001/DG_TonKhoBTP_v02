@@ -81,3 +81,12 @@ function Add-EEUndo($request,[string]$token) {
     $edit=New-EEObject 'ExecutionRowEdit'; $edit.OperationToken=$token; $edit.Undo=$true; $edit.Reason='MISTAKE'
     $request.RowEdits.Add($edit)
 }
+function New-EEReconciliationFixture {
+    $path=New-ExecutionEditFixture
+    try {
+        Invoke-EESql 'UPDATE TTCuonDay SET ChieuDai_1cuon=500,SoDau=0,SoCuoi=500 WHERE id=31; UPDATE TonCuonLe SET SoDau=0,SoCuoi=500 WHERE id=70; UPDATE KeHoachCatChiTiet SET ChieuDaiCanCat=100 WHERE id=60; UPDATE KeHoachCatChiTiet SET ChieuDaiCanCat=50 WHERE id=61;'
+        $null=Add-EETestCut $path 60 '11111111-1111-4111-8111-111111111111'
+        $null=Add-EETestCut $path 61 '22222222-2222-4222-8222-222222222222'
+        return $path
+    } catch {Close-ExecutionEditFixture $path;throw}
+}

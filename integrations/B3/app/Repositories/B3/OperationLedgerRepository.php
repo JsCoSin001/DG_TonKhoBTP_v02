@@ -3,21 +3,11 @@ namespace App\Repositories\B3;
 
 use App\Support\B3\B3Exception;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 class OperationLedgerRepository
 {
-    public function assertSchema(): void
-    {
-        if (!Schema::hasTable('B3TinhNangDuLieu') ||
-            (int) DB::table('B3TinhNangDuLieu')->where('Ten','EXECUTION_EDIT')->value('PhienBan') !== 1) {
-            throw B3Exception::make('DATABASE_SCHEMA_REQUIRED','Cần cập nhật cấu trúc dữ liệu B2/B3 trước khi thực hiện.',503);
-        }
-    }
-
     public function find(string $token): ?array
     {
-        $this->assertSchema();
         $row=DB::table('B3ThaoTac')->where('MaThaoTac',$token)->first();
         return $row ? (array)$row : null;
     }
@@ -42,7 +32,6 @@ class OperationLedgerRepository
 
     public function record(array $operation): int
     {
-        $this->assertSchema();
         return (int)DB::table('B3ThaoTac')->insertGetId($operation,'ThuTu');
     }
 }

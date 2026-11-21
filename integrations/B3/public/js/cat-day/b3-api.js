@@ -17,7 +17,7 @@
         });
         let body = {};
         try { body = await response.json(); } catch (_) {}
-        const authChanged = response.ok && body.success !== false && (url === '/login' || url === '/logout');
+        const authChanged = response.ok && body.success !== false && (url === '/login' || url === '/logout' || url === '/api/account/password');
         if (authChanged) authGeneration++;
         syncCsrf(response, body, authChanged ? authGeneration : generation);
         if (!response.ok || body.success === false) {
@@ -57,9 +57,14 @@
             return jsonPost('/login',{username,password});
         },
         logout: () => jsonPost('/logout',{}),
-        plans: (q='') => request('/api/b3/plans?q='+encodeURIComponent(q)),
-        worklist: (planId) => request('/api/b3/plans/'+encodeURIComponent(planId)+'/worklist'),
-        allWorklist: () => request('/api/b3/worklist'),
+        changePassword: (currentPassword, newPassword, confirmation) => jsonPost('/api/account/password', {
+            current_password: currentPassword,
+            new_password: newPassword,
+            new_password_confirmation: confirmation,
+        }),
+        plans: (q='') => request('/api/b3/plans?include_completed=1&q='+encodeURIComponent(q)),
+        worklist: (planId, section='pending', page=1) => request('/api/b3/plans/'+encodeURIComponent(planId)+'/worklist?section='+encodeURIComponent(section)+'&page='+encodeURIComponent(page)),
+        allWorklist: (section='pending', page=1) => request('/api/b3/worklist?section='+encodeURIComponent(section)+'&page='+encodeURIComponent(page)),
         resolveQr: (rawQr, planId=null) => jsonPost('/api/b3/scan/resolve',{raw_qr:rawQr,ke_hoach_id:planId}),
         takeWhole: (p) => jsonPost('/api/b3/execute/take-whole',p),
         cut: (p) => jsonPost('/api/b3/execute/cut',p),

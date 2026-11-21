@@ -51,6 +51,7 @@
 
                 <div class="desktop-account">
                     <span class="account-name" id="desktop-account-name">Người dùng</span>
+                    <button type="button" class="logout-link" data-action="change-password">Đổi mật khẩu</button>
                     <button type="button" class="logout-link" data-action="logout">Đăng xuất</button>
                 </div>
 
@@ -66,6 +67,7 @@
                         <span aria-hidden="true">⋮</span>
                     </button>
                     <div id="mobile-menu" class="mobile-menu" hidden>
+                        <button type="button" data-action="change-password">Đổi mật khẩu</button>
                         <button type="button" data-action="logout">Đăng xuất</button>
                     </div>
                 </div>
@@ -140,46 +142,52 @@
                 <div class="swipe-hint" aria-hidden="true">← Vuốt ngang bảng →</div>
             </div>
 
-            <div id="table-scroll" class="table-scroll" tabindex="0" aria-label="Bảng kế hoạch, có thể vuốt ngang">
-                <table class="table app-table align-middle mb-0">
-                    <thead>
-                        <tr>
-                            <th>Mã kế hoạch</th>
-                            <th>Tên sản phẩm</th>
-                            <th>LOT</th>
-                            <th>Tình trạng</th>
-                            <th class="text-end">Chiều dài lấy</th>
-                            <th class="text-end">Số lượng cuộn</th>
-                            <th class="text-end">Số cuộn cắt lẻ</th>
-                            <th class="text-end">Số đầu</th>
-                            <th class="text-end">Số cuối</th>
-                        </tr>
-                    </thead>
-                    <tbody id="plan-table-body"></tbody>
-                </table>
+            <details id="pending-worklist" class="worklist-panel" open>
+                <summary id="pending-worklist-title">
+                    <span>Chưa/Đang thực hiện</span>
+                    <svg class="b3-disclosure-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </summary>
+                @include('b3.worklist-table', ['prefix' => '', 'titleId' => 'pending-worklist-title'])
+            </details>
 
-                <div id="empty-state" class="empty-state">
-                    <div class="empty-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
-                            <path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/>
-                            <path d="M7 8h10M7 12h7M7 16h4"/>
-                        </svg>
-                    </div>
-                    <strong>Chưa có dữ liệu kế hoạch</strong>
-                    <span>Chọn mã kế hoạch hoặc bật tìm toàn bộ để xem công việc còn lại.</span>
-                </div>
-            </div>
-
-            <nav id="pagination" class="pagination-shell" aria-label="Phân trang" hidden>
-                <div id="desktop-pagination" class="desktop-pagination"></div>
-                <div class="mobile-pagination">
-                    <button id="mobile-prev" type="button" class="page-nav" aria-label="Trang trước">‹</button>
-                    <span id="mobile-page-label">Trang 1/1</span>
-                    <button id="mobile-next" type="button" class="page-nav" aria-label="Trang sau">›</button>
-                </div>
-            </nav>
+            <details id="completed-worklist" class="worklist-panel">
+                <summary id="completed-worklist-title">
+                    <span>Đã thực hiện</span>
+                    <svg class="b3-disclosure-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </summary>
+                @include('b3.worklist-table', ['prefix' => 'completed-', 'titleId' => 'completed-worklist-title'])
+            </details>
         </section>
     </main>
+</div>
+
+<div id="password-dialog" class="password-dialog-backdrop" hidden>
+    <section class="password-dialog-card" role="dialog" aria-modal="true" aria-labelledby="password-dialog-title" aria-describedby="password-dialog-help">
+        <div class="password-dialog-heading">
+            <h2 id="password-dialog-title">Đổi mật khẩu</h2>
+            <button type="button" id="password-dialog-close" class="password-dialog-close" aria-label="Đóng cửa sổ đổi mật khẩu">×</button>
+        </div>
+        <p id="password-dialog-help" class="password-dialog-help">Mật khẩu mới cần từ 8 đến 72 ký tự, khác mật khẩu hiện tại.</p>
+        <form id="password-change-form" autocomplete="off" novalidate>
+            <div class="mb-3">
+                <label class="form-label app-label" for="password-current">Mật khẩu hiện tại</label>
+                <input id="password-current" class="form-control app-control" type="password" autocomplete="current-password" required>
+            </div>
+            <div class="mb-3">
+                <label class="form-label app-label" for="password-new">Mật khẩu mới</label>
+                <input id="password-new" class="form-control app-control" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+            </div>
+            <div class="mb-3">
+                <label class="form-label app-label" for="password-confirm">Nhập lại mật khẩu mới</label>
+                <input id="password-confirm" class="form-control app-control" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+            </div>
+            <p id="password-change-error" class="password-change-error" role="alert" hidden></p>
+            <div class="password-dialog-actions">
+                <button type="button" id="password-dialog-cancel" class="btn btn-outline-secondary">Hủy</button>
+                <button type="submit" id="password-dialog-save" class="btn btn-primary app-primary-button">Lưu mật khẩu</button>
+            </div>
+        </form>
+    </section>
 </div>
 
 <section id="b3-result-page" class="b3-result-page" hidden role="region" aria-labelledby="qr-result-title" tabindex="-1">

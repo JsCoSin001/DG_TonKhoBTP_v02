@@ -9,7 +9,6 @@ class ExecutionRevisionRepository
 
     public function sourceRevision(array $source): array
     {
-        $this->ledger->assertSchema();
         $keys=['FACTORY'];
         if ($source['source_type']==='CUON_LE') $keys[]='REEL:'.$source['ton_cuon_le_id'];
         $versions=DB::table('B3PhienBanDuLieu')->whereIn('Khoa',$keys)->pluck('GiaTri','Khoa')->all();

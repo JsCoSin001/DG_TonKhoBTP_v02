@@ -50,6 +50,7 @@ trait CreatesFactoryFlowSchema
         });
         Schema::create('LichSuLayCuon', function (Blueprint $t) {
             $t->increments('id'); $t->unsignedInteger('KeHoachHang_ID'); $t->unsignedInteger('TTCuonDay_ID'); $t->unsignedInteger('QuyCachCuonChan_ID')->nullable(); $t->integer('SoLuong'); $t->string('NguoiThucHien'); $t->string('GhiChu')->nullable();
+            $t->timestamp('ThoiGianThucHien')->useCurrent();
         });
         Schema::create('B3QrSuDung', function (Blueprint $t) {
             $t->string('RawQr')->primary(); $t->string('TrangThai');
@@ -61,15 +62,7 @@ trait CreatesFactoryFlowSchema
             $t->increments('id'); $t->unsignedInteger('KeHoachCatChiTiet_ID')->unique(); $t->unsignedInteger('TonCuonLe_ID'); $t->string('LoaiNguon'); $t->integer('ChieuDaiCat');
             $t->integer('SoDauTruoc'); $t->integer('SoCuoiTruoc'); $t->integer('SoDauCat'); $t->integer('SoCuoiCat'); $t->integer('SoDauSau'); $t->integer('SoCuoiSau'); $t->integer('HeSoChieu'); $t->string('MaQuetThucTe'); $t->string('NguoiThucHien'); $t->string('GhiChu')->nullable();
             $t->text('DieuChinhThongSo')->nullable();
-        });
-        Schema::table('LichSuCat', function (Blueprint $t) {
             $t->timestamp('ThoiGianThucHien')->useCurrent();
         });
-        Schema::table('LichSuLayCuon', function (Blueprint $t) {
-            $t->timestamp('ThoiGianThucHien')->useCurrent();
-        });
-        \Illuminate\Support\Facades\DB::unprepared(file_get_contents(
-            dirname(__DIR__, 4).'/database/Migration_B2B3_ExecutionEdit_20261026.sql'
-        ));
     }
 }

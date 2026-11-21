@@ -27,7 +27,7 @@ function harness(){
   const doc={body,documentElement:html,listeners:{},querySelector(sel){const id=sel.slice(1);return nodes[id==='qr-bottom-sheet'?'b3-result-page':id==='qr-bottom-sheet-backdrop'?'b3-unused-backdrop':id]||null;},querySelectorAll(){return [];},addEventListener(type,listener){this.listeners[type]=listener;},getElementById(id){return nodes[id]||null;},createElement(){return {innerHTML:'',classList:{add(){},remove(){}},setAttribute(){},remove(){}};}};
   const win=sandbox.window;win.listeners={};win.addEventListener=(type,fn)=>{win.listeners[type]=fn;};win.history={state:null,pushState(value){this.state=value;},back(){this.state=null;win.listeners.popstate?.({state:null});}};win.B3Api={};win.scrollY=320;win.scrollX=0;win.scrollTo=(x,y)=>{win.lastRestored=[x,y];};
   const ctx=vm.createContext({...sandbox,document:doc,window:win});
-  vm.runInContext(uiJs.replace(/\}\)\(\);\s*$/,'globalThis.__b3Test={updateQrControls:typeof updateQrControls==="function"?updateQrControls:undefined,closeDecisionOverlay:typeof closeDecisionOverlay==="function"?closeDecisionOverlay:undefined,showResultPage,closeResultPage,showCutSettingsDialog,openScanner,changePlanScope,loadWorklist,saveAction,selectPlan,bindPlanSearch,resetPlanScope,showLogin,bindResultPage,handleSessionExpired,resolveScan,init,chooseContext};})();'),ctx);
+  vm.runInContext(uiJs.replace(/\}\)\(\);\s*$/,'globalThis.__b3Test={updateQrControls:typeof updateQrControls==="function"?updateQrControls:undefined,closeDecisionOverlay:typeof closeDecisionOverlay==="function"?closeDecisionOverlay:undefined,showResultPage,closeResultPage,openScanner,changePlanScope,loadWorklist,saveAction,selectPlan,bindPlanSearch,resetPlanScope,showLogin,bindResultPage,handleSessionExpired,resolveScan,init,chooseContext};})();'),ctx);
   return {s,nodes,doc,win,api:ctx.__b3Test};
 }
 const pending=[{row_type:'FULL_TAKE',completed:false}];
@@ -229,12 +229,13 @@ test('a delayed initial session check cannot replace a newer login',async()=>{
 
 
 for(const values of [
- {source:{source_type:'CUON_CHAN'},end:'',direction:''},
+ {source:{source_type:'CUON_CHAN'},end:'500',direction:1},
  {source:{source_type:'CUON_LE',partial:{SoDau:0,SoCuoi:411}},end:'411',direction:1},
  {source:{source_type:'CUON_LE',partial:{SoDau:411,SoCuoi:0}},end:'0',direction:-1},
 ])test('cut settings defaults follow source markers: '+JSON.stringify(values.source),()=>{
- const h=harness();h.s.scan={source:values.source};
- h.api.chooseContext({available_actions:['CUT_PARTIAL_REEL'],groups:[]});
+ const h=harness();const end=Number(values.end),start=values.source.partial?.SoDau??0;
+ h.s.scan={source:values.source,parameters:{start,end,direction:values.direction,length:Math.abs(end-start)}};
+ h.api.chooseContext({plan:{id:1},item:{id:40},available_actions:['CUT_PARTIAL_REEL'],groups:[]});
  assert.equal(h.s.endValue,values.end);assert.equal(h.s.direction,values.direction);
- assert.equal(h.s.cutParametersConfirmed,false);
+ assert.equal(h.s.cutParametersConfirmed,true);
 });

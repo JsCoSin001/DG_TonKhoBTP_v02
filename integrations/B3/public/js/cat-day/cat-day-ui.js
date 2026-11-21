@@ -605,6 +605,7 @@ function bindResultPage(){
     $$('[data-b3-tab]').forEach(b=>b.addEventListener('click',()=>{
         if(saveInProgress||state.cutSession?.active)return;
         state.action=b.dataset.b3Tab==='whole'?'TAKE_WHOLE_REEL':(state.scan?.source?.source_type==='CUON_LE'?'CUT_PARTIAL_REEL':'CUT_FULL_REEL');
+        if(state.action.startsWith('CUT_'))startCanonicalSession();
         renderResultPage();
     }));
     $('#b3-save-action')?.addEventListener('click',saveAction);
@@ -779,6 +780,7 @@ function renderCut(host,ctx,src){
     $('#b3-save-action').disabled=saveInProgress||!!session?.blocked||!detail||preview<0||!!canonicalError();
     $('#b3-cut-recover')?.addEventListener('click',recoverCutSession);
     $('#b3-cut-retry')?.addEventListener('click',()=>saveCutSession(true));
+    for(const id of ['b3-cut-recover','b3-cut-retry'])if($('#'+id))$('#'+id).disabled=saveInProgress;
     if($('#b3-cut-detail-select'))$('#b3-cut-detail-select').disabled=saveInProgress||!!session?.blocked;
     $('#b3-group-select')?.addEventListener('change',event=>{event.target.blur();state.groupId=Number(event.target.value);state.detailId=null;renderResultPage();resumeResultContent();});
     $('#b3-cut-detail-select')?.addEventListener('change',event=>{event.target.blur();state.detailId=Number(event.target.value);renderResultPage();resumeResultContent();});

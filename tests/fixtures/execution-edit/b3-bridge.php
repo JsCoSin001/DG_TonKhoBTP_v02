@@ -34,6 +34,8 @@ try {
         'take'=>$service->takeWhole($p['raw_qr'],$p['ke_hoach_id'],$p['ke_hoach_hang_id'],$p['quy_cach_cuon_chan_id'],$p['operation_token'],$actor),
         'cut'=>$service->cut($p['raw_qr'],$p['ke_hoach_id'],$p['ke_hoach_hang_id'],$p['group_id'],$p['detail_id'],$p['end_value']??null,$p['direction']??null,$p['operation_token'],$actor,$p['source_version']??null,$p['expected_cut_length']??null),
         'recover'=>$app->make(App\Services\B3\CutSessionService::class)->recover($p['raw_qr'],$p['ke_hoach_id'],$p['ke_hoach_hang_id'],$p['group_id'],$actor,$p['operation_token']??null,$p['detail_id']??null),
+        'worklist'=>$app->make(App\Services\B3\PlanWorklistService::class)->project(
+            $app->make(App\Repositories\B3\PlanRepository::class)->loadPlanState($p['ke_hoach_id'],(int)$actor->getAuthIdentifier())),
         default=>throw new InvalidArgumentException('Unknown bridge action'),
     };
     echo json_encode(['ok'=>true,'result'=>$result],JSON_THROW_ON_ERROR);

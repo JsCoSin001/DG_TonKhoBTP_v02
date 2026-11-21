@@ -15,6 +15,12 @@ public static class EEReconciliationFormDriver {
 }
 '@
 $flags=[Reflection.BindingFlags]'Instance,NonPublic'
+$screenshotDirectory=Join-Path $PSScriptRoot '../artifacts/cut-reconciliation'
+$null=New-Item -ItemType Directory -Path $screenshotDirectory -Force
+function Save-ReconciliationScreenshot($form,[string]$name){
+    $bitmap=New-Object Drawing.Bitmap($form.Width,$form.Height)
+    try {$form.DrawToBitmap($bitmap,[Drawing.Rectangle]::new(0,0,$form.Width,$form.Height));$bitmap.Save((Join-Path $screenshotDirectory $name))}finally{$bitmap.Dispose()}
+}
 $first='11111111-1111-4111-8111-111111111111';$second='22222222-2222-4222-8222-222222222222'
 foreach($case in @(@(100,70,330),@(120,50,330),@(120,70,310))) {
     $path=$null;$form=$null
@@ -36,6 +42,7 @@ foreach($case in @(@(100,70,330),@(120,50,330),@(120,70,310))) {
         $preview=$form.GetType().GetField('_reconciliationPreview',$flags).GetValue($form)
         if($case[0] -ne 100) {
             Assert-EE (-not $preview.Valid -and $preview.ErrorsByKey.ContainsKey($first)) 'Confirmed unchanged 50 still detects the earlier error'
+            Save-ReconciliationScreenshot $form 'b2-needs-previous.png'
             $previous.PerformClick()
             Assert-EE ($grid.CurrentRow.Tag.OperationToken -eq $first) 'The previous button follows operation order'
             $length.Text=[string]$case[0];$end.Text=[string](500-$case[0]);$confirm.PerformClick()
@@ -45,8 +52,7 @@ foreach($case in @(@(100,70,330),@(120,50,330),@(120,70,310))) {
         Assert-EE ($form.Controls.Find('tbxXemTruocDoiChieu',$true)[0].Text.Contains([string]$case[2])) 'The user can read the proposed physical stock before saving'
         $save=$form.Controls.Find('btnLuuThayDoi',$true)[0];Assert-EE $save.Enabled 'Valid confirmed physical changes can be saved'
         if($case[0] -eq 120 -and $case[1] -eq 50) {
-            $bitmap=New-Object Drawing.Bitmap($form.Width,$form.Height)
-            try {$form.DrawToBitmap($bitmap,[Drawing.Rectangle]::new(0,0,$form.Width,$form.Height));$bitmap.Save((Join-Path (Get-Location) '.superpowers/sdd/2026-11-20-doi-chieu-thuc-te-cat-day/ui-reconciliation.png'))}finally{$bitmap.Dispose()}
+            Save-ReconciliationScreenshot $form 'b2-confirmed.png'
         }
         $task=[EEReconciliationFormDriver]::StartSave($form)
         $deadline=[DateTime]::UtcNow.AddSeconds(15)
@@ -85,7 +91,20 @@ try {
         $control=$form.Controls.Find($name,$true)[0]
         Assert-EE ($control.Right -le $control.Parent.ClientSize.Width -and $control.Bottom -le $control.Parent.ClientSize.Height) ('Actions remain inside their layout at 150 percent scale: '+$name+' '+$control.Bounds+' parent '+$control.Parent.ClientSize)
     }
-    $bitmap=New-Object Drawing.Bitmap($form.Width,$form.Height)
-    try {$form.DrawToBitmap($bitmap,[Drawing.Rectangle]::new(0,0,$form.Width,$form.Height));$bitmap.Save((Join-Path (Get-Location) '.superpowers/sdd/2026-11-20-doi-chieu-thuc-te-cat-day/ui-reconciliation-150.png'))}finally{$bitmap.Dispose()}
+    Save-ReconciliationScreenshot $form 'b2-150-percent.png'
+} finally {if($form){$form.Dispose()};if($path){Close-ExecutionEditFixture $path}}
+$path=$null;$form=$null
+try {
+    $path=New-EEReconciliationFixture
+    Invoke-EESql 'INSERT INTO KeHoachCatChiTiet(id,KeHoachCatNhom_ID,ChieuDaiCanCat) VALUES(64,50,200),(65,50,140)'
+    $q=New-EEObject 'ExecutionDetailQuery' @([long]1,[long]40,$null,[long]70)
+    $form=New-EEForm $q 'Wire shortage';$form.ShowInTaskbar=$false;$form.StartPosition='Manual';$form.Location=[Drawing.Point]::new(-30000,-30000);$form.Show();[Windows.Forms.Application]::DoEvents()
+    $grid=$form.Controls.Find('grvDsChiTietCuon',$true)[0];$grid.CurrentCell=$grid.Rows[1].Cells[0]
+    $form.Controls.Find('textBox2',$true)[0].Text='70';$form.Controls.Find('tbxSoCuoi_Sua',$true)[0].Text='330'
+    $form.Controls.Find('rtbLyDoSua',$true)[0].Text='Physical reel measured';$form.Controls.Find('btnXacNhanDoiChieu',$true)[0].PerformClick()
+    $preview=$form.GetType().GetField('_reconciliationPreview',$flags).GetValue($form)
+    Assert-EE ($preview.Valid -and $preview.ReelBalances[70].Shortage -eq 10) 'UI previews truth and shortage without blocking reconciliation'
+    Assert-EE $form.Controls.Find('btnLuuThayDoi',$true)[0].Enabled 'Shortage does not disable saving physical truth'
+    Save-ReconciliationScreenshot $form 'b2-shortage.png'
 } finally {if($form){$form.Dispose()};if($path){Close-ExecutionEditFixture $path}}
 Write-Output 'PASS: actual form saves all three cases; backward cross-plan confirmation, stale reload, invalid input and 150-percent layout'

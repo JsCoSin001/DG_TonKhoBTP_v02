@@ -35,7 +35,7 @@ test('camera decoder stops remaining candidates after its cooperative time budge
 let chromium;
 try{({chromium}=require(process.env.B3_PLAYWRIGHT_MODULE||'playwright'));}catch(error){if(error.code!=='MODULE_NOT_FOUND')throw error;}
 test('real jsQR compares the user JPG, smoothing modes and 640px frame cost',{skip:!chromium,timeout:60000},async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
   try{
     const page=await browser.newPage();await page.setContent('<!doctype html><body></body>');
     await page.addScriptTag({content:fs.readFileSync(path.join(root,'public/js/qr-scanner/lib/jsQR.js'),'utf8')});

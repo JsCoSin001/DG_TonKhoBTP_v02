@@ -51,7 +51,7 @@ function assertGeometry(g){
 for(const viewport of [{width:390,height:844},{width:844,height:390},{width:1280,height:800}]){
   for(const source of [{width:1920,height:1080},{width:1080,height:1920}]){
     test(`camera fills ${viewport.width}x${viewport.height}, source ${source.width}x${source.height}`,{skip:!chromium,timeout:30000},async()=>{
-      const browser=await chromium.launch({headless:true});
+      const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
       try{
         const page=await browser.newPage({viewport});await page.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin:0"></body>');
         await page.addStyleTag({content:fs.readFileSync(path.join(root,'public/css/qr-scanner/qr-camera-modal.css'),'utf8')});

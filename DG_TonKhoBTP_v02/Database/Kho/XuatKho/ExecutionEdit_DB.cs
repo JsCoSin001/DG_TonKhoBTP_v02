@@ -20,10 +20,15 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             // Do not import the source table's PK/non-null constraints into this view.
             var table = new DataTable();
             for (int i = 0; i < reader.FieldCount; i++)
-                table.Columns.Add(reader.GetName(i), reader.GetFieldType(i));
+                table.Columns.Add(reader.GetName(i), reader.GetFieldType(i) == typeof(DateTime) ? typeof(string) : reader.GetFieldType(i));
             while (reader.Read())
             {
-                var values = new object[reader.FieldCount]; reader.GetValues(values); table.Rows.Add(values);
+                var values = new object[reader.FieldCount];
+                for (int i = 0; i < reader.FieldCount; i++)
+                    // Preserve SQLite timestamp text exactly as B3 stored it. Provider DateTime
+                    // conversion changes its representation before immutable audit comparison.
+                    values[i] = reader.IsDBNull(i) ? DBNull.Value : reader.GetFieldType(i) == typeof(DateTime) ? (object)reader.GetString(i) : reader.GetValue(i);
+                table.Rows.Add(values);
             }
             return table;
         }

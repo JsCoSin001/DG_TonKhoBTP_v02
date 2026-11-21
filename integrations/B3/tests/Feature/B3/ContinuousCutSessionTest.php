@@ -91,6 +91,7 @@ class ContinuousCutSessionTest extends TestCase
         bool $partial, int $direction, int $end
     ): void {
         if ($partial) $this->existingPartial($end - $direction * 500, $end);
+        $baseStart=$end-$direction*500;
         $expected = [];
         // Cut 150m before 100m: display order must never determine physical markers.
         foreach ([61 => 150, 60 => 100, 62 => 50] as $detail => $length) {
@@ -107,8 +108,12 @@ class ContinuousCutSessionTest extends TestCase
             foreach ($lists as $rows) {
                 foreach ($rows as $row) {
                     if (!$row['completed']) {
-                        $this->assertNull($row['so_dau']);
-                        $this->assertNull($row['so_cuoi']);
+                        if($row['row_type'] === 'PARTIAL_CUT'){
+                            $this->assertSame($baseStart,$row['so_dau']);
+                            $this->assertSame($nextEnd,$row['so_cuoi']);
+                        }else{
+                            $this->assertNull($row['so_dau']);$this->assertNull($row['so_cuoi']);
+                        }
                     }
                 }
                 $byDetail = collect($rows)->where('row_type', 'CUT_DONE')->keyBy('detail_id');

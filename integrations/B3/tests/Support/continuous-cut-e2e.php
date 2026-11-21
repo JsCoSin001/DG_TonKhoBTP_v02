@@ -17,7 +17,11 @@ if (($argv[1] ?? '') === 'inspect') {
     ], JSON_THROW_ON_ERROR);
     exit;
 }
-if (($argv[1] ?? '') !== 'seed') throw new RuntimeException('Expected seed or inspect');
+if (($argv[1] ?? '') === 'reschedule') {
+    Illuminate\Support\Facades\DB::table('KeHoachCatChiTiet')->where('id',63)->update(['ChieuDaiCanCat'=>100]);
+    echo 'Rescheduled';exit;
+}
+if (!in_array($argv[1] ?? '', ['seed','seed-reconciliation'],true)) throw new RuntimeException('Expected seed or inspect');
 $fixture = new class {
     use Tests\Support\CreatesFactoryFlowSchema;
     public function seed(): void
@@ -39,4 +43,11 @@ $fixture = new class {
     }
 };
 $fixture->seed();
+if ($argv[1] === 'seed-reconciliation') {
+    $db=Illuminate\Support\Facades\DB::class;
+    foreach([61=>50,62=>200,63=>140] as $id=>$length)$db::table('KeHoachCatChiTiet')->where('id',$id)->update(['ChieuDaiCanCat'=>$length]);
+    $actor=App\Models\User::query()->findOrFail(58);
+    $service=$app->make(App\Services\B3\ExecutionService::class);
+    foreach([60,61] as $id)$service->cut('cuontp;264772;500;E2E-REEL;extra',1,40,50,$id,null,null,(string)Illuminate\Support\Str::uuid(),$actor);
+}
 echo 'E2E fixture ready';

@@ -22,6 +22,7 @@ window.__calls={save:[],camera:0,worklist:[]};
 window.__plan={id:7,ma_ke_hoach:'KH-2026-007'};
 window.__rows=Array.from({length:24},(_,i)=>({row_type:'FULL_CUT',completed:false,ma_ke_hoach:'KH-2026-007',ten_san_pham:'Dây điện CV 2.5',tinh_trang:'Chưa thực hiện',chieu_dai_lay:100,so_luong_cuon:1,lot:'LOT-007-'+i}));
 window.__context={plan:window.__plan,item:{id:11,product_name:'Dây điện CV 2.5',standard_length:400,whole_required:2,whole_done:0,quy_cach_id:8},available_actions:['CUT_FULL_REEL'],groups:[{id:19,details:Array.from({length:18},(_,i)=>({id:100+i,ChieuDaiCanCat:100+i*10,done:0,selectable:true}))}]};
+window.__parameters=source=>{const p=source.partial;const start=p?Number(p.SoDau):0,end=p?Number(p.SoCuoi):Number(source.chieu_dai_1cuon||window.__context.item.standard_length);return {start,end,direction:start<=end?1:-1,length:Math.abs(end-start)};};
 window.__source={source_type:'CUON_CHAN',raw_qr:'BIN-007-QR',ma_bin:'BIN-007',chieu:400};
 window.__worklistPage=async(section,requestedPage)=>{
   window.__calls.worklist.push([section,requestedPage]);
@@ -32,18 +33,18 @@ window.__worklistPage=async(section,requestedPage)=>{
   const total=rows.length,last_page=Math.max(1,Math.ceil(total/10)),page=Math.min(requestedPage,last_page);
   return {rows:rows.slice((page-1)*10,page*10),total,last_page,page};
 };
-window.B3Api={session:async()=>({user:{username:'tester',name:'Kiểm thử'}}),worklist:async(id,section,page)=>window.__worklistPage(section,page),allWorklist:window.__worklistPage,resolveQr:async(raw)=>({source:{...window.__source,raw_qr:raw},source_version:'initial-revision',selected_context:window.__context,candidate_contexts:[window.__context],operation_token:'test-token'}),takeWhole:async(payload)=>{window.__calls.save.push(payload);return {plan_complete:false};}};
+window.B3Api={session:async()=>({user:{username:'tester',name:'Kiểm thử'}}),worklist:async(id,section,page)=>window.__worklistPage(section,page),allWorklist:window.__worklistPage,resolveQr:async(raw)=>({parameters:window.__parameters(window.__source),reservation_shortage:0,source:{...window.__source,raw_qr:raw},source_version:'initial-revision',selected_context:window.__context,candidate_contexts:[window.__context],operation_token:'test-token'}),takeWhole:async(payload)=>{window.__calls.save.push(payload);return {plan_complete:false};}};
 window.B3Api.cut=async payload=>{
   window.__calls.save.push(payload);
   const group=window.__context.groups.find(g=>g.id===payload.group_id),detail=group.details.find(d=>d.id===payload.detail_id);
   const source=window.__source,partial=source.source_type==='CUON_LE'?source.partial:null;
   const length=partial?Math.abs(partial.SoCuoi-partial.SoDau):window.__context.item.standard_length;
-  const end=payload.end_value??partial.SoCuoi,direction=payload.direction??(partial.SoDau<partial.SoCuoi?1:-1);
+  const end=partial?partial.SoCuoi:window.__context.item.standard_length,direction=partial?(partial.SoDau<partial.SoCuoi?1:-1):1;
   const start=end-direction*length,after=end-direction*detail.ChieuDaiCanCat;detail.done=1;
   const next={source_type:'CUON_LE',raw_qr:payload.raw_qr,ton_cuon_le_id:91,partial:{id:91,SoDau:start,SoCuoi:after,TrangThai:'ACTIVE'}};
   return {success:true,plan_complete:false,cut_session:{source:next,source_version:'revision-'+window.__calls.save.length,
     context:{...window.__context,groups:[{...group,ton_cuon_le_id:91}],available_actions:['CUT_PARTIAL_REEL']},
-    current_start:start,current_end:after,direction,remaining_length:Math.abs(after-start),active:true,
+    parameters:{start,end:after,direction,length:Math.abs(after-start)},reservation_shortage:0,current_start:start,current_end:after,direction,remaining_length:Math.abs(after-start),active:true,
     operation_token:'next-'+window.__calls.save.length,operation_status:'SAVED',last_operation:{operation_token:payload.operation_token,detail_id:payload.detail_id,cut_length:detail.ChieuDaiCanCat}}};
 };
 window.__defaultCut=window.B3Api.cut;
@@ -80,9 +81,9 @@ async function scan(page){
     await window.B3State.singleQrModal?.close();
     await window.__b3.resolveScan('BIN-007-QR');
   });
-  await page.locator('#b3-cut-settings-dialog').waitFor({state:'visible'});
+  await page.locator('#b3-result-page').waitFor({state:'visible'});
 }
-async function accept(page){await page.locator('#b3-end-value-input').fill('400');await page.locator('#b3-direction-select').selectOption('1');await page.locator('#b3-cut-settings-confirm').click();await page.locator('#b3-cut-settings-dialog').waitFor({state:'hidden'});}
+async function accept(page){assert.equal(await page.locator('#b3-end-value-input,#b3-direction-select,#b3-cut-settings-dialog').count(),0);}
 async function screenshot(page,name){
   const dir=path.join(root,'storage/app/verification');fs.mkdirSync(dir,{recursive:true});
   await page.screenshot({path:path.join(dir,name),fullPage:false});
@@ -96,24 +97,24 @@ async function continuousHarness(page,{partial=false,reverse=false}={}){
     new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)if(n.id==='b3-cut-settings-dialog')window.__calls.confirmations++;}).observe(document.body,{childList:true});
     window.__context.groups=[{id:19,ton_cuon_le_id:partial?70:null,details:[100,150,50,25].map((length,i)=>({id:100+i,ChieuDaiCanCat:length,done:0,selectable:true}))}];
     window.__context.item.standard_length=500;
-    const start=reverse?1000:500;let end=reverse?500:1000;let revision=0;
+    const start=partial?(reverse?1000:500):0;let end=partial?(reverse?500:1000):500;let revision=0;
     window.__source=partial?{source_type:'CUON_LE',raw_qr:'BIN-007-QR',ton_cuon_le_id:70,partial:{id:70,SoDau:start,SoCuoi:end,TrangThai:'ACTIVE'}}:{source_type:'CUON_CHAN',raw_qr:'BIN-007-QR',ma_bin:'264772',chieu_dai_1cuon:500};
-    window.B3Api.resolveQr=async()=>({source:window.__source,source_version:'revision-'+revision,operation_token:'cut-token-'+revision,selected_context:window.__context,candidate_contexts:[window.__context]});
-    window.__snapshot=(payload=null)=>({source:{source_type:'CUON_LE',raw_qr:'BIN-007-QR',ton_cuon_le_id:70,partial:{id:70,SoDau:start,SoCuoi:end,TrangThai:'ACTIVE'}},source_version:'revision-'+revision,operation_token:'cut-token-'+revision,context:{...window.__context,available_actions:['CUT_PARTIAL_REEL'],groups:[{...window.__context.groups[0],ton_cuon_le_id:70}]},current_start:start,current_end:end,direction:reverse?-1:1,remaining_length:Math.abs(end-start),active:window.__context.groups[0].details.some(d=>!d.done&&d.ChieuDaiCanCat<=Math.abs(end-start)),operation_status:payload?'SAVED':'NOT_FOUND',last_operation:payload?{id:revision,detail_id:payload.detail_id,operation_token:payload.operation_token,cut_length:window.__context.groups[0].details.find(d=>d.id===payload.detail_id).ChieuDaiCanCat}:null});
+    window.B3Api.resolveQr=async()=>({parameters:window.__parameters(window.__source),reservation_shortage:0,source:window.__source,source_version:'revision-'+revision,operation_token:'cut-token-'+revision,selected_context:window.__context,candidate_contexts:[window.__context]});
+    window.__snapshot=(payload=null)=>({parameters:window.__parameters(window.__source),reservation_shortage:0,source:{source_type:'CUON_LE',raw_qr:'BIN-007-QR',ton_cuon_le_id:70,partial:{id:70,SoDau:start,SoCuoi:end,TrangThai:'ACTIVE'}},source_version:'revision-'+revision,operation_token:'cut-token-'+revision,context:{...window.__context,available_actions:['CUT_PARTIAL_REEL'],groups:[{...window.__context.groups[0],ton_cuon_le_id:70}]},parameters:{start,end,direction:reverse?-1:1,length:Math.abs(end-start)},reservation_shortage:0,current_start:start,current_end:end,direction:reverse?-1:1,remaining_length:Math.abs(end-start),active:window.__context.groups[0].details.some(d=>!d.done&&d.ChieuDaiCanCat<=Math.abs(end-start)),operation_status:payload?'SAVED':'NOT_FOUND',last_operation:payload?{id:revision,detail_id:payload.detail_id,operation_token:payload.operation_token,cut_length:window.__context.groups[0].details.find(d=>d.id===payload.detail_id).ChieuDaiCanCat}:null});
     window.__commit=payload=>{window.__calls.save.push(payload);const d=window.__context.groups[0].details.find(d=>d.id===payload.detail_id);end+=(reverse?1:-1)*d.ChieuDaiCanCat;d.done=1;revision++;window.__lastPayload=payload;window.__fresh=window.__snapshot(payload);return {success:true,plan_complete:false,cut_session:window.__fresh};};
     window.B3Api.cut=async payload=>window.__commit(payload);
     window.B3Api.cutSession=async()=>{window.__calls.recover++;return {success:true,cut_session:window.__fresh};};
   },{partial,reverse});
 }
 
-for(const mode of [{partial:false,reverse:false},{partial:true,reverse:false},{partial:false,reverse:true},{partial:true,reverse:true}]){
+for(const mode of [{partial:false,reverse:false},{partial:true,reverse:false},{partial:true,reverse:true}]){
   test(`continuous cuts retain one confirmation, current DB markers and tokens ${JSON.stringify(mode)}`,{skip:!chromium,timeout:20000},async()=>{
-    const browser=await chromium.launch({headless:true});
+    const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
     try{
       const {page,errors}=await harness(browser,{width:390,height:844});
       await continuousHarness(page,mode);await scan(page);
-      if(!mode.partial){await page.locator('#b3-end-value-input').fill(mode.reverse?'500':'1000');await page.locator('#b3-direction-select').selectOption(mode.reverse?'-1':'1');}
-      await page.locator('#b3-cut-settings-confirm').click();
+
+      await accept(page);
       assert.equal(await page.locator('#b3-continue-scan-label').isVisible(),false,'continuous QR control is hidden during a cut session');
       for(const [i,detail] of [100,101,102].entries()){
         await page.locator('#b3-cut-detail-select').selectOption(String(detail));
@@ -122,10 +123,10 @@ for(const mode of [{partial:false,reverse:false},{partial:true,reverse:false},{p
         await page.waitForFunction(n=>window.B3State.cutSession?.cutsSaved===n,i+1);
         assert.equal(await page.locator('#b3-result-page').isVisible(),true);
         assert.equal(await page.locator('#b3-cut-settings-dialog').count(),0);
-        assert.equal(await page.locator('#b3-current-end').textContent(),String((mode.reverse?[600,750,800]:[900,750,700])[i]));
+        assert.equal(await page.locator('#b3-current-end').textContent(),String((mode.partial?(mode.reverse?[600,750,800]:[900,750,700]):[400,250,200])[i]));
         assert.equal(await page.locator('#b3-remaining-length').textContent(),[400,250,200][i]+' m');
       }
-      assert.equal(await page.evaluate(()=>window.__calls.confirmations),1);
+      assert.equal(await page.evaluate(()=>window.__calls.confirmations),0);
       assert.equal(await page.evaluate(()=>window.__calls.camera),0);
       const payloads=await page.evaluate(()=>window.__calls.save);
       assert.equal(new Set(payloads.map(p=>p.operation_token)).size,3);
@@ -142,11 +143,11 @@ for(const mode of [{partial:false,reverse:false},{partial:true,reverse:false},{p
 
 for(const lost of ['after-commit','before-commit','ack-without-state']){
   test(`continuous cut recovers ${lost} without a second transaction or new retry token`,{skip:!chromium,timeout:20000},async()=>{
-    const browser=await chromium.launch({headless:true});
+    const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
     try{
       const {page,errors}=await harness(browser,{width:390,height:844});
       await continuousHarness(page);await scan(page);
-      await page.locator('#b3-end-value-input').fill('1000');await page.locator('#b3-direction-select').selectOption('1');await page.locator('#b3-cut-settings-confirm').click();
+      await accept(page);
       await page.evaluate(lost=>{
         window.B3Api.cut=async payload=>{
           window.__failedPayload=payload;
@@ -167,7 +168,7 @@ for(const lost of ['after-commit','before-commit','ack-without-state']){
       }
       await page.waitForFunction(()=>window.B3State.cutSession?.cutsSaved===1&&!window.B3State.cutSession.blocked);
       assert.equal(await page.evaluate(()=>window.__calls.save.length),1);
-      assert.equal(await page.locator('#b3-current-end').textContent(),'900');
+      assert.equal(await page.locator('#b3-current-end').textContent(),'400');
       assert.equal(await page.locator('#b3-cut-settings-dialog').count(),0);
       assert.equal(await page.evaluate(()=>window.__calls.camera),0);
       const tokens=await page.evaluate(()=>({original:window.__failedPayload.operation_token,saved:window.__calls.save[0].operation_token}));
@@ -178,11 +179,11 @@ for(const lost of ['after-commit','before-commit','ack-without-state']){
 }
 
 test('four consecutive cuts end only the selected group, preserve remainder, and never open camera',{skip:!chromium,timeout:15000},async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
   try{
     const {page,errors}=await harness(browser,{width:390,height:844});await continuousHarness(page);
     await page.locator('#continuous-scan').setChecked(true);await scan(page);
-    await page.locator('#b3-end-value-input').fill('1000');await page.locator('#b3-direction-select').selectOption('1');await page.locator('#b3-cut-settings-confirm').click();
+    await accept(page);
     for(const [i,detail] of [100,101,102,103].entries()){
       await page.locator('#b3-cut-detail-select').selectOption(String(detail));await page.locator('#b3-save-action').click();
       if(i<3)await page.waitForFunction(n=>window.B3State.cutSession?.cutsSaved===n,i+1);
@@ -196,10 +197,10 @@ test('four consecutive cuts end only the selected group, preserve remainder, and
 });
 
 test('repeated Save clicks while pending create one request and lock selection',{skip:!chromium,timeout:15000},async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
   try{
     const {page,errors}=await harness(browser,{width:390,height:844});await continuousHarness(page);await scan(page);
-    await page.locator('#b3-end-value-input').fill('1000');await page.locator('#b3-direction-select').selectOption('1');await page.locator('#b3-cut-settings-confirm').click();
+    await accept(page);
     await page.evaluate(()=>{window.__attempts=0;window.B3Api.cut=payload=>{window.__attempts++;return new Promise(resolve=>{window.__release=()=>resolve(window.__commit(payload));});};document.querySelector('#b3-save-action').click();document.querySelector('#b3-save-action').click();});
     assert.equal(await page.evaluate(()=>window.__attempts),1);
     assert.equal(await page.locator('#b3-save-action').isDisabled(),true);assert.equal(await page.locator('#b3-cut-detail-select').isDisabled(),true);
@@ -209,33 +210,33 @@ test('repeated Save clicks while pending create one request and lock selection',
 });
 
 test('external source changes require an explicit refresh and keep one confirmation',{skip:!chromium,timeout:15000},async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
   try{
     const {page,errors}=await harness(browser,{width:390,height:844});await continuousHarness(page);await scan(page);
-    await page.locator('#b3-end-value-input').fill('1000');await page.locator('#b3-direction-select').selectOption('1');await page.locator('#b3-cut-settings-confirm').click();
+    await accept(page);
     await page.evaluate(()=>{
       window.B3Api.cut=async()=>{const e=new Error('Thông số cuộn đã thay đổi.');e.status=409;e.code='SOURCE_STATE_CHANGED';throw e;};
-      window.B3Api.cutSession=async()=>{const fresh=window.__snapshot();fresh.current_end=950;fresh.remaining_length=450;fresh.source.partial.SoCuoi=950;fresh.source_version='external-revision';fresh.operation_token='external-next-token';return {success:true,cut_session:fresh};};
+      window.B3Api.cutSession=async()=>{const fresh=window.__snapshot();fresh.current_end=450;fresh.remaining_length=450;fresh.source.partial.SoCuoi=450;fresh.parameters={start:0,end:450,direction:1,length:450};fresh.source_version='external-revision';fresh.operation_token='external-next-token';return {success:true,cut_session:fresh};};
     });
     await page.locator('#b3-save-action').click();await page.locator('#b3-cut-recover').waitFor({state:'visible'});
     assert.equal(await page.locator('#b3-save-action').isDisabled(),true);
     await page.locator('#b3-cut-recover').click();await page.waitForFunction(()=>!window.B3State.cutSession.blocked);
-    assert.equal(await page.locator('#b3-current-end').textContent(),'950');assert.equal(await page.locator('#b3-remaining-length').textContent(),'450 m');
+    assert.equal(await page.locator('#b3-current-end').textContent(),'450');assert.equal(await page.locator('#b3-remaining-length').textContent(),'450 m');
     assert.equal(await page.evaluate(()=>window.B3State.cutSession.cutsSaved),0);
-    assert.equal(await page.evaluate(()=>window.__calls.confirmations),1);assert.equal(await page.evaluate(()=>window.__calls.save.length),0);assert.deepEqual(errors,[]);
+    assert.equal(await page.evaluate(()=>window.__calls.confirmations),0);assert.equal(await page.evaluate(()=>window.__calls.save.length),0);assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
 
 test('an uncertain cut cannot escape to another matching plan or discard its token',{skip:!chromium,timeout:15000},async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
   try{
     const {page,errors}=await harness(browser,{width:390,height:844});await continuousHarness(page);
     await page.evaluate(()=>{
-      window.B3Api.resolveQr=async()=>({source:window.__source,source_version:'revision-0',operation_token:'original-token',
+      window.B3Api.resolveQr=async()=>({parameters:window.__parameters(window.__source),reservation_shortage:0,source:window.__source,source_version:'revision-0',operation_token:'original-token',
         selected_context:window.__context,candidate_contexts:[window.__context,{...window.__context,plan:{id:8,ma_ke_hoach:'OTHER'}}]});
       window.B3Api.cut=async()=>{throw new TypeError('Failed to fetch');};
     });
-    await scan(page);await page.locator('#b3-end-value-input').fill('1000');await page.locator('#b3-direction-select').selectOption('1');await page.locator('#b3-cut-settings-confirm').click();
+    await scan(page);await accept(page);
     await page.locator('#b3-save-action').click();await page.locator('#b3-cut-recover').waitFor({state:'visible'});
     await page.locator('.b3-plan-details summary').click();
     const selector=page.locator('#b3-plan-select');
@@ -244,19 +245,19 @@ test('an uncertain cut cannot escape to another matching plan or discard its tok
     assert.equal(await page.evaluate(()=>window.B3State.cutSession.planId),7);
     await page.locator('#b3-cancel-action').click();
     assert.equal(await page.locator('#b3-result-page').isVisible(),true,'uncertain transaction cannot be silently discarded');
-    assert.equal(await page.evaluate(()=>window.__calls.confirmations),1);assert.deepEqual(errors,[]);
+    assert.equal(await page.evaluate(()=>window.__calls.confirmations),0);assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
 
 for(const scenario of [{count:2,selected:false},{count:2,selected:true},{count:1,selected:false}]){
   test(`plan scope stays expanded whenever a plan selector is needed ${JSON.stringify(scenario)}`,{skip:!chromium,timeout:15000},async()=>{
-    const browser=await chromium.launch({headless:true});
+    const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
     try{
       const {page,errors}=await harness(browser,{width:390,height:844});
       await page.evaluate(async({count,selected})=>{
         window.__context.available_actions=['TAKE_WHOLE_REEL'];
         window.__scopeContexts=Array.from({length:count},(_,i)=>({...window.__context,plan:{id:7+i,ma_ke_hoach:'KH-CHOICE-'+i}}));
-        window.B3Api.resolveQr=async()=>({source:window.__source,operation_token:'choice-token',selected_context:selected?window.__scopeContexts[0]:null,candidate_contexts:window.__scopeContexts});
+        window.B3Api.resolveQr=async()=>({parameters:window.__parameters(window.__source),reservation_shortage:0,source:window.__source,operation_token:'choice-token',selected_context:selected?window.__scopeContexts[0]:null,candidate_contexts:window.__scopeContexts});
         await window.__b3.resolveScan('BIN-007-QR');
       },scenario);
       const details=page.locator('.b3-plan-details'),summary=details.locator('summary');
@@ -277,7 +278,7 @@ for(const scenario of [{count:2,selected:false},{count:2,selected:true},{count:1
       assert.equal(await details.evaluate(n=>n.open),scenario.count>1,'multiple matching plans remain expanded; a resolved single choice may collapse');
       await page.locator('#b3-cancel-action').click();await page.waitForFunction(()=>!window.history.state?.b3ResultPage);
       await page.evaluate(async()=>{
-        window.B3Api.resolveQr=async()=>({source:window.__source,selected_context:window.__context,candidate_contexts:[window.__context],operation_token:'single-token'});
+        window.B3Api.resolveQr=async()=>({parameters:window.__parameters(window.__source),reservation_shortage:0,source:window.__source,selected_context:window.__context,candidate_contexts:[window.__context],operation_token:'single-token'});
         await window.__b3.resolveScan('BIN-007-QR');
       });
       assert.equal(await details.evaluate(n=>n.open),false,'a later scan without a choice starts collapsed');
@@ -289,7 +290,7 @@ for(const scenario of [{count:2,selected:false},{count:2,selected:true},{count:1
 }
 
 test('mixed whole and cut actions require a choice before opening cut confirmation',{skip:!chromium,timeout:15000},async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
   try{
     const {page,errors}=await harness(browser,{width:390,height:844});await continuousHarness(page);
     await page.evaluate(async()=>{window.__context.available_actions=['TAKE_WHOLE_REEL','CUT_FULL_REEL'];await window.__b3.resolveScan('BIN-007-QR');});
@@ -301,16 +302,16 @@ test('mixed whole and cut actions require a choice before opening cut confirmati
     await page.locator('#b3-tab-whole').click();assert.equal(await page.locator('#b3-save-action').isDisabled(),false);
     assert.equal(await page.locator('#b3-tab-content .alert-warning').count(),0,'operation warning disappears after choosing');
     assert.equal(await page.evaluate(()=>window.B3State.cutSession),null);
-    await page.locator('#b3-tab-cut').click();await page.locator('#b3-cut-settings-dialog').waitFor({state:'visible'});
-    await page.locator('#b3-end-value-input').fill('1000');await page.locator('#b3-direction-select').selectOption('1');await page.locator('#b3-cut-settings-confirm').click();
+    await page.locator('#b3-tab-cut').click();await accept(page);
+    await accept(page);
     assert.equal(await page.locator('#b3-tab-whole').isVisible(),false);
-    assert.equal(await page.evaluate(()=>window.__calls.confirmations),1);assert.deepEqual(errors,[]);
+    assert.equal(await page.evaluate(()=>window.__calls.confirmations),0);assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
 
 for(const stage of ['scan','save']){
   test(`ambiguous QR shows a blocking messagebox during ${stage}`,{skip:!chromium,timeout:20000},async()=>{
-    const browser=await chromium.launch({headless:true});
+    const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
     try{
       const {page,errors}=await harness(browser,{width:390,height:844});
       if(stage==='save'){await scan(page);await accept(page);}
@@ -348,38 +349,13 @@ for(const stage of ['scan','save']){
 
 for(const viewport of [{width:390,height:844},{width:1366,height:900}]){
   test(`result page geometry, decision, focus and navigation in Chromium ${viewport.width}x${viewport.height}`,{skip:!chromium,timeout:20000},async()=>{
-    const browser=await chromium.launch({headless:true});
+    const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
     try{
       const {page,errors}=await harness(browser,viewport);
       await page.evaluate(async()=>{await window.__b3.go(2);document.querySelector('#table-scroll').scrollLeft=120;window.scrollTo(0,200);});
       const list=await page.evaluate(()=>({y:window.scrollY,x:document.querySelector('#table-scroll').scrollLeft,rows:document.querySelector('#plan-table-body').textContent}));
       await scan(page);
-      const decision=page.locator('#b3-cut-settings-dialog');
-      assert.equal(await decision.getAttribute('role'),'dialog');
-      assert.equal(await page.locator('#b3-first-cut-decision-overlay').count(),0,'old decision box is replaced');
-      assert.equal(await decision.getAttribute('aria-modal'),'true');
-      const modal=await page.evaluate(()=>{
-        const overlay=document.querySelector('#b3-cut-settings-dialog'),box=overlay.getBoundingClientRect();
-        return {inert:document.querySelector('#b3-result-page').inert,appInert:document.querySelector('#app-screen').inert,background:getComputedStyle(overlay).backgroundColor,opacity:getComputedStyle(overlay).opacity,x:box.x,y:box.y,w:box.width,h:box.height,focus:document.activeElement.id};
-      });
-      assert.equal(modal.inert,true);assert.equal(modal.appInert,true);assert.notEqual(modal.background,'rgba(0, 0, 0, 0)');assert.equal(modal.opacity,'1');
-      closeTo(modal.x,0,'overlay left');closeTo(modal.y,0,'overlay top');closeTo(modal.w,viewport.width,'overlay width');closeTo(modal.h,viewport.height,'overlay height');
-      const focusable=await decision.locator('button,input,select').evaluateAll(nodes=>nodes.filter(n=>!n.disabled).map(n=>n.id));
-      assert.ok(focusable.includes(modal.focus),'dialog receives initial focus');
-      await page.locator('#'+focusable[0]).focus();
-      await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),focusable.at(-1));
-      await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),focusable[0]);
-      await page.evaluate(()=>document.querySelector('#b3-save-action').focus());
-      assert.equal(await page.evaluate(()=>!!document.activeElement.closest('#b3-cut-settings-dialog')),true);
-      const input=page.locator('#b3-end-value-input');
-      await input.focus();await page.evaluate(()=>{window.__input=document.querySelector('#b3-end-value-input');});
-      await input.pressSequentially('400');
-      assert.equal(await input.inputValue(),'400');
-      assert.equal(await page.evaluate(()=>document.activeElement===window.__input&&window.__input===document.querySelector('#b3-end-value-input')),true);
-      await page.locator('#b3-direction-select').selectOption('1');
-      if(viewport.width===390)await screenshot(page,'b3-result-mobile-confirmation.png');
-      await page.locator('#b3-cut-settings-confirm').click();await decision.waitFor({state:'hidden'});
-      assert.equal(await page.locator('.b3-result-scroll #b3-end-value-input,.b3-result-scroll #b3-direction-select').count(),0,'parameters are editable only inside dialog');
+      await accept(page);
       assert.equal(await page.locator('#b3-after-cut-value').textContent(),'300');
       const valueSize=await page.locator('#b3-after-cut-value').evaluate(n=>parseFloat(getComputedStyle(n).fontSize));
       assert.ok(valueSize>=48,'preview is prominent');
@@ -422,9 +398,9 @@ for(const viewport of [{width:390,height:844},{width:1366,height:900}]){
       await scan(page);await accept(page);await page.goBack();
       assert.equal(await page.locator('#b3-result-page').isVisible(),false,'Back after Forward + rescan must discard the fresh draft');
       cleared(await page.evaluate(()=>window.B3State));
-      await scan(page);await page.keyboard.press('Escape');
-      await page.waitForFunction(()=>window.__calls.camera===1&&!window.B3State.scan);
-      assert.equal(await decision.count(),0);assert.equal(await page.locator('#b3-result-page').isVisible(),false);
+      await scan(page);await page.locator('#b3-result-back').click();
+      await page.waitForFunction(()=>!window.B3State.scan);
+      assert.equal(await page.locator('#b3-cut-settings-dialog').count(),0);assert.equal(await page.locator('#b3-result-page').isVisible(),false);
       await scan(page);await accept(page);
       await page.evaluate(()=>window.dispatchEvent(new CustomEvent('b3:session-expired',{detail:{message:'Phiên đã hết'}})));
       await page.locator('#login-screen').waitFor({state:'visible'});
@@ -442,7 +418,7 @@ for(const viewport of [{width:390,height:844},{width:1366,height:900}]){
 }
 
 test('whole-reel result checkbox still determines continuous scanning after save in real DOM',{skip:!chromium,timeout:20000},async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
   try{
     const {page,errors}=await harness(browser,{width:390,height:844});
     await page.evaluate(()=>{window.__context.available_actions=['TAKE_WHOLE_REEL'];});
@@ -464,68 +440,30 @@ test('whole-reel result checkbox still determines continuous scanning after save
   }finally{await browser.close();}
 });
 
-test('full reel settings require both values and update label follows differences',{skip:!chromium,timeout:10000},async()=>{
-  const browser=await chromium.launch({headless:true});
-  try{
-    const {page,errors}=await harness(browser,{width:390,height:844});await scan(page);
-    const end=page.locator('#b3-end-value-input'),direction=page.locator('#b3-direction-select'),confirm=page.locator('#b3-cut-settings-confirm');
-    assert.equal(await end.inputValue(),'');assert.equal(await direction.inputValue(),'');assert.equal(await confirm.textContent(),'Xác nhận');
-    await page.evaluate(()=>{
-      Object.defineProperty(window.visualViewport,'height',{value:420,configurable:true});
-      window.visualViewport.dispatchEvent(new Event('resize'));
-    });
-    const visibleDialog=await page.locator('#b3-cut-settings-dialog').boundingBox();
-    assert.ok(visibleDialog.y+visibleDialog.height<=421,'messagebox fits the visible area above the phone keyboard');
-    await page.evaluate(()=>{delete window.visualViewport.height;window.visualViewport.dispatchEvent(new Event('resize'));});
-    await confirm.click();assert.equal(await page.locator('#b3-cut-settings-dialog').isVisible(),true);
-    assert.equal(await page.locator('#b3-cut-settings-form').evaluate(n=>n.checkValidity()),false);
-    await end.fill('400');assert.equal(await confirm.textContent(),'Cập nhật');
-    await confirm.click();assert.equal(await page.locator('#b3-cut-settings-dialog').isVisible(),true,'direction is also required');
-    await direction.selectOption('1');assert.equal(await confirm.textContent(),'Cập nhật');
-    await end.fill('');await direction.selectOption('');assert.equal(await confirm.textContent(),'Xác nhận','reverting both initial values restores label');
-    await accept(page);assert.equal(await page.locator('#b3-after-cut-value').textContent(),'300');
-    assert.notEqual(await page.evaluate(()=>document.activeElement.id),'b3-cut-detail-select',
-      'confirmation must not automatically focus the cut-length dropdown');
-    assert.equal(await page.evaluate(()=>window.__calls.save.length),0);assert.deepEqual(errors,[]);
-  }finally{await browser.close();}
-});
-
-test('partial reel settings use DB orientation, preview chosen length, and defer writes until Save',{skip:!chromium,timeout:15000},async()=>{
-  const browser=await chromium.launch({headless:true});
-  try{
-    const {page,errors}=await harness(browser,{width:390,height:844});
-    for(const [start,end,direction,preview] of [[0,411,1,311],[411,0,-1,100]]){
-      await page.evaluate(([start,end])=>{window.__source={source_type:'CUON_LE',raw_qr:'PARTIAL-007',partial:{id:91,SoDau:start,SoCuoi:end}};window.__context.available_actions=['CUT_PARTIAL_REEL'];},[start,end]);
-      await scan(page);
-      assert.equal(await page.locator('#b3-end-value-input').inputValue(),String(end));assert.equal(await page.locator('#b3-direction-select').inputValue(),String(direction));
-      const confirm=page.locator('#b3-cut-settings-confirm');assert.equal(await confirm.textContent(),'Xác nhận');
-      await page.locator('#b3-direction-select').selectOption(String(-direction));assert.equal(await confirm.textContent(),'Cập nhật');
-      await page.locator('#b3-direction-select').selectOption(String(direction));assert.equal(await confirm.textContent(),'Xác nhận');
-      await page.locator('#b3-end-value-input').fill('500');assert.equal(await confirm.textContent(),'Cập nhật');
-      await page.locator('#b3-end-value-input').fill(String(end));assert.equal(await confirm.textContent(),'Xác nhận');
-      await confirm.click();await page.locator('#b3-cut-settings-dialog').waitFor({state:'hidden'});
-      assert.notEqual(await page.evaluate(()=>document.activeElement.id),'b3-cut-detail-select',
-        'partial confirmation leaves the dropdown for the user to open');
-      assert.equal(await page.locator('#b3-after-cut-value').textContent(),String(preview));
-      await page.locator('#b3-cut-detail-select').selectOption('101');
-      assert.equal(await page.locator('#b3-after-cut-value').textContent(),String(end-direction*110));
-      assert.equal(await page.locator('.b3-result-scroll #b3-end-value-input,.b3-result-scroll #b3-direction-select').count(),0);
-      assert.equal(await page.evaluate(()=>window.__calls.save.length),0);
-      await page.locator('#b3-cancel-action').click();await page.waitForFunction(()=>!history.state?.b3ResultPage);
-    }
-    await page.evaluate(()=>{window.__source.partial={id:91,SoDau:0,SoCuoi:411};});
-    await scan(page);await page.locator('#b3-end-value-input').fill('500');await page.locator('#b3-direction-select').selectOption('1');
-    await page.locator('#b3-cut-settings-confirm').click();await page.locator('#b3-cut-settings-dialog').waitFor({state:'hidden'});
-    assert.equal(await page.locator('#b3-after-cut-value').textContent(),'400');assert.equal(await page.evaluate(()=>window.__calls.save.length),0);
-    await page.locator('#b3-save-action').click();await page.waitForFunction(()=>window.B3State.cutSession?.cutsSaved===1);
-    assert.equal(await page.locator('#b3-current-end').textContent(),'400');
-    assert.equal(await page.locator('#b3-cut-settings-dialog').count(),0);
-    const calls=await page.evaluate(()=>window.__calls.save);assert.equal(calls.length,1);assert.equal(calls[0].end_value,500);assert.equal(calls[0].direction,1);assert.deepEqual(errors,[]);
-  }finally{await browser.close();}
+test('full and reversed partial canonical parameters are read-only before Save',{skip:!chromium,timeout:15000},async()=>{
+ const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
+ try{
+   const {page,errors}=await harness(browser,{width:390,height:844});
+   for(const [start,end,direction] of [[0,400,1],[0,411,1],[411,0,-1]]){
+     await page.evaluate(([start,end])=>{
+       window.__source={source_type:'CUON_LE',raw_qr:'BIN-007-QR',ton_cuon_le_id:91,partial:{id:91,SoDau:start,SoCuoi:end}};
+       window.__context.available_actions=['CUT_PARTIAL_REEL'];
+     },[start,end]);
+     await scan(page);await accept(page);
+     assert.equal(await page.locator('#b3-current-start').textContent(),String(start));
+     assert.equal(await page.locator('#b3-current-end').textContent(),String(end));
+     assert.equal(await page.locator('#b3-after-cut-value').textContent(),String(end-direction*100));
+     await page.locator('#b3-cut-detail-select').selectOption('101');
+     assert.equal(await page.locator('#b3-after-cut-value').textContent(),String(end-direction*110));
+     assert.equal(await page.evaluate(()=>window.__calls.save.length),0);
+     await page.locator('#b3-cancel-action').click();await page.waitForFunction(()=>!history.state?.b3ResultPage);
+   }
+   assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
 });
 
 test('worklist badges and order refresh only after Save succeeds',{skip:!chromium,timeout:15000},async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
   try{
     const {page,errors}=await harness(browser,{width:1366,height:900});
     await page.evaluate(async()=>{
@@ -558,13 +496,13 @@ test('worklist badges and order refresh only after Save succeeds',{skip:!chromiu
     assert.equal(await page.locator('#b3-result-page').isVisible(),true);
     assert.deepEqual(await ids(),['other','waiting']);
     assert.equal(await doneBadge.textContent(),'Đã thực hiện (2/2)');
-    assert.equal(await page.locator('#plan-table-body tr').first().locator('td').count(),11);
+    assert.equal(await page.locator('#plan-table-body tr').first().locator('td').count(),12);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
 
 for(const width of [390,1366])test('worklist loads history on demand and ellipsizes the exact QR at width '+width,{skip:!chromium,timeout:15000},async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
   try{
     const {page,errors}=await harness(browser,{width,height:900});
     const qr='E15-265458/5-01-00; Cáp điện\r\n'+('Cu/XLPE/PVC '.repeat(20))+'<&>';
@@ -590,7 +528,7 @@ for(const width of [390,1366])test('worklist loads history on demand and ellipsi
 
 
 test('QR result disclosure headers, warning and live reel markers match the selected direction',{skip:!chromium,timeout:20000},async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
   try{
     const {page,errors}=await harness(browser,{width:390,height:844});
     await page.evaluate(()=>{window.__context.available_actions=['TAKE_WHOLE_REEL','CUT_FULL_REEL'];window.__source.chieu_dai_1cuon=300;});
@@ -608,23 +546,9 @@ test('QR result disclosure headers, warning and live reel markers match the sele
       await disclosure.locator('summary').click();
     }
     await page.locator('#b3-tab-cut').click();
-    await page.locator('#b3-end-value-input').fill('500');
-    await page.locator('#b3-direction-select').selectOption('1');
-    const preview=page.locator('#b3-cut-settings-preview');
-    assert.equal(await preview.textContent(),'Số đầu - Số cuối: 200 - 500');
-    await screenshot(page,'b3-reel-direction-preview.png');
-    await page.locator('#b3-direction-select').selectOption('-1');
-    assert.equal(await preview.textContent(),'Số đầu - Số cuối: 800 - 500');
-    await page.locator('#b3-direction-select').selectOption('1');
-    await page.locator('#b3-end-value-input').fill('200');
-    const error=page.locator('#b3-cut-settings-error');
-    assert.equal(await error.isVisible(),true);
-    assert.match(await error.textContent(),/Số đầu.*0/);
-    await page.locator('#b3-cut-settings-confirm').click();
-    assert.equal(await page.locator('#b3-cut-settings-dialog').isVisible(),true);
-    await page.locator('#b3-end-value-input').fill('500');
-    assert.equal(await error.isVisible(),false);
-    await page.locator('#b3-cut-settings-confirm').click();
+
+
+    await accept(page);
     const reel=page.locator('.b3-reel-details');
     assert.equal(await reel.locator('summary').textContent(),'Thông tin cuộn/lô lẻ');
     assert.equal(await reel.evaluate(n=>n.open),false,'reel information is collapsed after confirming end and direction');
@@ -632,13 +556,13 @@ test('QR result disclosure headers, warning and live reel markers match the sele
     await reel.locator('summary').click();assert.equal(await page.locator('#b3-current-end').isVisible(),false);
     await page.locator('#b3-cut-detail-select').selectOption('101');
     assert.equal(await reel.evaluate(n=>n.open),false,'changing cut length preserves collapsed reel information');
-    await reel.locator('summary').click();assert.equal(await page.locator('#b3-current-end').textContent(),'500');
+    await reel.locator('summary').click();assert.equal(await page.locator('#b3-current-end').textContent(),'300');
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
 
 test('partial reel information has an expandable header and group guidance uses danger styling',{skip:!chromium,timeout:15000},async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
   try{
     const {page,errors}=await harness(browser,{width:1366,height:900});
     await page.evaluate(()=>{
@@ -646,7 +570,7 @@ test('partial reel information has an expandable header and group guidance uses 
       window.__context.available_actions=['CUT_PARTIAL_REEL'];
       window.__context.groups.push({id:20,details:[{id:200,ChieuDaiCanCat:200,done:0,selectable:true}]});
     });
-    await scan(page);await page.locator('#b3-cut-settings-confirm').click();
+    await scan(page);await accept(page);
     assert.equal(await page.locator('.b3-reel-details summary').textContent(),'Thông tin cuộn/lô lẻ');
     assert.equal(await page.locator('#b3-current-start').textContent(),'0');
     assert.equal(await page.locator('#b3-current-end').textContent(),'411');
@@ -664,7 +588,7 @@ test('partial reel information has an expandable header and group guidance uses 
 
 for(const viewport of [{width:390,height:667},{width:844,height:390},{width:1366,height:900}]){
   test(`cut footer fits buttons and chosen cut preview is above footer ${viewport.width}x${viewport.height}`,{skip:!chromium,timeout:15000},async()=>{
-    const browser=await chromium.launch({headless:true});
+    const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
     try{
       const {page,errors}=await harness(browser,viewport);
       await scan(page);await accept(page);
@@ -689,7 +613,7 @@ for(const viewport of [{width:390,height:667},{width:844,height:390},{width:1366
 
 for(const hasGroupChoice of [false,true]){
   test(`keyboard dismissal restores root viewport without a swipe (group choice: ${hasGroupChoice})`,{skip:!chromium,timeout:15000},async()=>{
-    const browser=await chromium.launch({headless:true});
+    const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
     try{
       const {page,errors}=await harness(browser,{width:390,height:844});
       if(hasGroupChoice)await page.evaluate(()=>window.__context.groups.push({id:20,details:[{id:200,ChieuDaiCanCat:200,done:0,selectable:true}]}));
@@ -701,7 +625,7 @@ for(const hasGroupChoice of [false,true]){
       }));
       assert.notEqual(layout.body,'fixed','the document is no longer locked at the old scroll offset');
       assert.notEqual(layout.shell,'fixed','the result uses normal flow instead of nested native fixed layers');
-      assert.equal(layout.focus,'b3-result-page','focus leaves the removed input and keyboard');
+      assert.equal(layout.focus,'b3-result-back','scan focuses the Back button without opening an input keyboard');
       // Reproduce a late root scroll from keyboard dismissal. The inner main
       // scroll must be preserved while the outer page returns to the origin.
       const shifted=await page.evaluate(()=>{
@@ -732,7 +656,7 @@ for(const hasGroupChoice of [false,true]){
 }
 
 test('action buttons stay at the screen bottom after keyboard viewport height becomes stale',{skip:!chromium,timeout:15000},async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
   try{
     const {page,errors}=await harness(browser,{width:390,height:844});
     await scan(page);await accept(page);

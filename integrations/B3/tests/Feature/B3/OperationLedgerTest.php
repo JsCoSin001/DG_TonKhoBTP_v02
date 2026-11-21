@@ -16,7 +16,7 @@ class OperationLedgerTest extends TestCase
     }
     public function test_cut_records_raw_before_markers_and_authenticated_origin(): void
     {
-        $this->postJson('/api/b3/execute/cut',$this->cutPayload()+['end_value'=>1650,'direction'=>1])->assertOk();
+        $this->postJson('/api/b3/execute/cut',$this->cutPayload()+['end_value'=>800,'direction'=>1])->assertOk();
         $this->assertDatabaseHas('B3ThaoTac',['MaThaoTac'=>self::TOKEN,'NguoiGuiGoc'=>'worker','NguoiGuiGoc_ID'=>1,'TrangThai'=>'ACTIVE']);
         $before=json_decode(DB::table('B3ThaoTac')->value('TruocJson'),true,512,JSON_THROW_ON_ERROR);
         $this->assertSame(0,$before['reel']['SoDau']);

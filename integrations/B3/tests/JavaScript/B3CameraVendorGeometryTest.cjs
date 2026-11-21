@@ -7,7 +7,7 @@ const root=path.resolve(__dirname,'../..');
 let chromium;
 try{({chromium}=require(process.env.B3_PLAYWRIGHT_MODULE||'playwright'));}catch(error){if(error.code!=='MODULE_NOT_FOUND')throw error;}
 for(const rejectResolution of [false,true])test(`actual local vendor camera constraints and guide mapping (resolution fallback=${rejectResolution})`,{skip:!chromium,timeout:20000},async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.B3_BROWSER_EXECUTABLE?{executablePath:process.env.B3_BROWSER_EXECUTABLE}:{})});
   try{
     const page=await browser.newPage();await page.setContent('<!doctype html><div class="qr-lib-modal"><div class="qr-lib-dialog"><div class="qr-lib-body"><div id="camera" class="qr-lib-region" style="width:320px"></div></div></div></div>');
     await page.addStyleTag({content:fs.readFileSync(path.join(root,'public/css/qr-scanner/qr-camera-modal.css'),'utf8')});

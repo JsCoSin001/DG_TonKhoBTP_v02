@@ -1,3 +1,7 @@
+# Cập nhật đối chiếu chiều dài thực tế
+
+Thông số cuộn sau quét QR ở B3 hiện chỉ xem. Mọi điều chỉnh chiều dài thực tế, mốc và chiều thực hiện tại B2. Xem [hướng dẫn đối chiếu](docs/actual-cut-reconciliation.md) thay cho thao tác chỉnh mốc B3 trong các tài liệu cũ.
+
 # Nguồn B3 và thay đổi tương thích B2
 
 Nguồn ban đầu được nhập từ `CatDay_DG-main.zip` do người dùng cung cấp. SHA-256 của ZIP:

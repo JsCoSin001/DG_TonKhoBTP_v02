@@ -38,6 +38,8 @@ class PlanWorklistService
                         $extra['ton_cuon_le_id']=$partialId;
                         if(!$completed){
                             $extra['lot']=$t['MaCuon']??null;
+                            $extra['so_dau']=$t['SoDau']??null;
+                            $extra['so_cuoi']=$t['SoCuoi']??null;
                         }
                     }
                     if($completed){

@@ -139,7 +139,9 @@
     <Compile Include="Database\Kho\XuatKho\ExecutionReconciliationPlanner.cs" />
     <Compile Include="Database\Kho\XuatKho\ExecutionEdit_DB.Reconciliation.cs" />
     <Compile Include="Database\Kho\XuatKho\ExecutionEdit_DB.Inventory.cs" />
-    <Compile Include="UI\NghiepVuKhac\Kho\XuatKho\Frm_ChiTietThucHienKeHoach.Reconciliation.cs" />
+    <Compile Include="UI\NghiepVuKhac\Kho\XuatKho\Frm_ChiTietThucHienKeHoach.Reconciliation.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Database\Kho\XuatKho\ExecutionEditAudit.cs" />
     <Compile Include="Database\Kho\XuatKho\ExecutionEdit_DB.cs" />
     <Compile Include="Database\Kho\XuatKho\ExecutionEdit_DB.Save.cs" />

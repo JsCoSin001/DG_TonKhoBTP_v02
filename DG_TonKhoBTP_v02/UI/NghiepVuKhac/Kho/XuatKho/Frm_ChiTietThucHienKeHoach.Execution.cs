@@ -30,7 +30,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
         private bool _binding, _saving, _closing, _allowClose;
         internal ExecutionEditResult? LastSaveResult { get; private set; }
         internal Func<string, MessageBoxButtons, DialogResult>? DialogPrompt { get; set; }
-        private bool HasChanges => _draft.HasChanges || _markerInputs.Count != 0 || HasUnconfirmedInputs;
+        private bool HasChanges => _draft.HasChanges || _markerInputs.Count != 0 || HasObservationInputs;
 
         internal Frm_ChiTietThucHienKeHoach(ExecutionDetailQuery query, string productName)
             : this(query, productName, ExecutionEdit_DB.Load(query)) { }
@@ -214,7 +214,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 }
                 else { tbxSoDau_Sua.Text = tbxSoCuoi_Sua.Text = ""; }
                 rtbLyDoSua.Enabled = !_saving && _snapshot.EditingEnabled;
-                BindReconciliationActions(row);
+                BindReconciliationState(row);
             }
             finally { _binding = false; }
             if (tabControl1.SelectedTab == tabPage2) LoadAudit();
@@ -260,7 +260,8 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 if (!_snapshot.Reels.TryGetValue(pair.Key, out var reel) || !TryMarker(reel, pair.Value.End, pair.Value.Direction, out _, out _))
                     return "Mốc cuộn " + (_snapshot.Reels.TryGetValue(pair.Key, out var r) ? r.Code : pair.Key.ToString()) +
                         " không hợp lệ.";
-            if (HasUnconfirmedInputs) return "Vui lòng xác nhận các thông số đối chiếu vừa nhập trước khi lưu.";
+            string observationError = ObservationInputError();
+            if (observationError.Length > 0) return observationError;
             if (_reconciliationPreview?.Valid == false) return string.Join(Environment.NewLine, _reconciliationPreview.ErrorsByKey.Values);
             return string.IsNullOrWhiteSpace(rtbLyDoSua.Text) ? "Vui lòng nhập lý do sửa trước khi lưu." : "";
         }
@@ -283,7 +284,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
         private async Task PreviewAsync()
         {
             if (_saving || !HasChanges || IsDisposed || InputError().Length != 0) return;
-            int generation = _generation; var request = BuildRequest();
+            int generation = _generation; var request = BuildReconciliationPreviewRequest();
             try
             {
                 var preview = await Task.Run(() => ExecutionEdit_DB.Preview(request));
@@ -349,9 +350,10 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
         private async Task<bool> SaveAsync()
         {
             if (_saving) return false;
-            grvDsChiTietCuon.EndEdit(); if (!HasChanges) return true;
+            grvDsChiTietCuon.EndEdit(); RefreshLocalReconciliation(); if (!HasChanges) return true;
             string error = InputError(); if (error.Length > 0) { ShowError(error); return false; }
-            var request = BuildRequest(); int generation = _generation;
+            var request = BuildReconciliationPreviewRequest(); int generation = _generation;
+            var numbering = _numberingBoundaries.ToList();
             bool conflict = false, success = false, closeAfterSave = false;
             _saving = true; _previewTimer.Stop(); grvDsChiTietCuon.Enabled = false; BindSelected(); UpdateDraftState(); ShowError("");
             try
@@ -361,6 +363,8 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 if (!preview.Valid) { ShowError(preview.Message); conflict = preview.ErrorsByKey.ContainsKey("version"); }
                 else
                 {
+                    // The provisional request is never written unless this attempt receives explicit consent.
+                    if (numbering.Count > 0 && Ask(NumberingConfirmationText(numbering), MessageBoxButtons.YesNo) != DialogResult.Yes) return false;
                     _batchImpact = ConfirmationText(request, preview);
                     bool confirm = request.CutObservations.Count > 0 || request.CutEdits.Count > 0 || request.ReelEdits.Count > 0 || request.RowEdits.Any(x => x.Undo);
                     if (!confirm || Ask(_batchImpact + Environment.NewLine + Environment.NewLine + "Bạn thực sự muốn lưu?",
@@ -373,7 +377,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                             if (result.Success)
                             {
                                 LastSaveResult = result; success = true; _draft.Reset(); _markerInputs.Clear();
-                                _editorInputs.Clear(); _reconciliationPreview = null; rtbLyDoSua.Clear(); _generation++; _changeId = Guid.NewGuid();
+                                _editorInputs.Clear(); _numberingBoundaries.Clear(); _reconciliationPreview = null; rtbLyDoSua.Clear(); _generation++; _changeId = Guid.NewGuid();
                                 ShowError("");
                                 if (result.NewSnapshot != null && result.NewSnapshot.Rows.Count == 0)
                                 {

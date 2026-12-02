@@ -5,7 +5,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
     public partial class Frm_ChiTietThucHienKeHoach
     {
         private const string CutImpactMessage = "Đối chiếu chiều dài và mốc thực tế; kiểm tra các lần cắt liên quan trước khi lưu.";
-        private bool HasCutImpact => _draft.HasObservations || HasUnconfirmedInputs || _markerInputs.Count != 0;
+        private bool HasCutImpact => _draft.HasObservations || HasObservationInputs || _markerInputs.Count != 0;
         private bool IsCutEditor(ExecutionDetailRow? row) => row?.ActualCutLength.HasValue == true && row.ReelId.HasValue && row.CutSequence > 0 && _snapshot.CutContext != null;
         private static bool ParseLength(string text, out int length) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out length) && length > 0;
         private void SetCutLengthReadOnly(bool readOnly, bool reversed = false) { textBox2.ReadOnly = readOnly; }

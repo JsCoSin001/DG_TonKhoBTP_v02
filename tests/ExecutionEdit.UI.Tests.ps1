@@ -41,8 +41,8 @@ try {
     $length=$form.Controls.Find('textBox2',$true)[0]
     $length.Text='140'
     $start=$form.Controls.Find('tbxSoDau_Sua',$true)[0]
-    $end.Text='660';$form.Controls.Find('btnXacNhanDoiChieu',$true)[0].PerformClick()
-    Assert-EE ($start.Text -eq '0' -and -not $end.ReadOnly -and $end.Text -eq '660') 'Remaining physical markers are explicit and confirmed'
+    $end.Text='660'
+    Assert-EE ($start.Text -eq '0' -and -not $end.ReadOnly -and $end.Text -eq '660' -and $save.Enabled) 'Remaining physical markers are checked automatically from the fields'
     Assert-EE ((Get-EEScalar 'SELECT SoCuoi FROM TonCuonLe WHERE id=70') -eq 650) 'Editing fields does not write before Save'
     Write-Output 'PASS: direct edits, read-only time/pending, single reel draft and no implicit writes'
 } finally { if($form){$form.Dispose()};Close-ExecutionEditFixture $path }

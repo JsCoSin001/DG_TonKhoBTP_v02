@@ -19,7 +19,7 @@ try {
         $grid=$form.Controls.Find('grvDsChiTietCuon',$true)[0]
         $actual=$form.Controls.Find('textBox1',$true)[0];$length=$form.Controls.Find('textBox2',$true)[0]
         $start=$form.Controls.Find('tbxSoDau_Sua',$true)[0];$end=$form.Controls.Find('tbxSoCuoi_Sua',$true)[0]
-        $direction=$form.Controls.Find('cbxChieu',$true)[0];$confirm=$form.Controls.Find('btnXacNhanDoiChieu',$true)[0]
+        $direction=$form.Controls.Find('cbxChieu',$true)[0]
         $flags=[Reflection.BindingFlags]'Instance,NonPublic';$script:NumberingDialogs=0
         $ask=[Func[string,Windows.Forms.MessageBoxButtons,Windows.Forms.DialogResult]]{param($text,$buttons) $script:NumberingDialogs++;return [Windows.Forms.DialogResult]::Yes}
         $form.GetType().GetProperty('DialogPrompt',$flags).SetValue($form,$ask)
@@ -28,16 +28,16 @@ try {
         Assert-EE ($actual.Text -eq '150' -and $length.Text -eq '150' -and -not $end.ReadOnly -and $end.Text -eq '350') 'Editor shows saved actual length and remaining physical markers'
         $grid.CurrentCell=$grid.Rows[1].Cells[0]
         Assert-EE (-not $length.ReadOnly) 'A later cut is not locked merely because an earlier actual length differs from plan'
-        $grid.CurrentCell=$grid.Rows[0].Cells[0];$length.Text='140';$end.Text='360';$confirm.PerformClick()
+        $grid.CurrentCell=$grid.Rows[0].Cells[0];$length.Text='140';$end.Text='360'
         $flags=[Reflection.BindingFlags]'Instance,NonPublic'
         $preview=$form.GetType().GetField('_reconciliationPreview',$flags).GetValue($form)
-        Assert-EE ($preview.Valid -and $preview.Rows[1].Proposed.BeforeEnd -eq 360 -and $preview.Rows[1].Proposed.AfterEnd -eq 260) 'Forward preview propagates an explicitly confirmed correction'
+        Assert-EE ($preview.Valid -and $preview.Rows[1].Proposed.BeforeEnd -eq 360 -and $preview.Rows[1].Proposed.AfterEnd -eq 260) 'Forward preview propagates a correction entered in existing fields'
         $grid.CurrentCell=$grid.Rows[1].Cells[0]
+        Assert-EE ($preview.Rows[1].Observation -eq $null -and -not $form.GetType().GetField('_draft',$flags).GetValue($form).Observations.ContainsKey($second)) 'Selecting an untouched later row never turns displayed markers into measured constraints'
         $length.Text='110';$start.Text='360';$end.Text='110';$direction.SelectedValue=-1
-        $confirm.PerformClick()
-        Assert-EE ($script:NumberingDialogs -eq 1) 'Reversing a same-length boundary asks for explicit confirmation without a checkbox'
+        Assert-EE ($script:NumberingDialogs -eq 0) 'Reversing a same-length boundary never interrupts typing with a dialog'
         $preview=$form.GetType().GetField('_reconciliationPreview',$flags).GetValue($form)
-        Assert-EE ($preview.Valid -and $preview.Rows[1].Proposed.AfterStart -eq 360 -and $preview.Rows[1].Proposed.AfterEnd -eq 110) 'An explicitly confirmed reversed boundary preserves physical length'
+        Assert-EE ($preview.Valid -and $preview.Rows[1].Proposed.AfterStart -eq 360 -and $preview.Rows[1].Proposed.AfterEnd -eq 110) 'Provisional reversed-boundary preview preserves physical length pending Save consent'
         $grid.CurrentCell=$grid.Rows[0].Cells[0]
         Assert-EE ($length.Text -eq '140' -and $end.Text -eq '360') 'Each cut keeps its measured draft when switching rows'
         Assert-EE ((Get-EEScalar 'SELECT SoCuoi FROM TonCuonLe WHERE id=70') -eq 250) 'UI confirmation does not write before Save'

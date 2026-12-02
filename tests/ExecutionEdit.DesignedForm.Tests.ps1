@@ -94,7 +94,7 @@ foreach($name in @('Binding','Input','ReasonSave','MarkerConfirm','MarkerSave','
                 Assert-EE ($errorLabel.Text.Length -gt 0 -and $length.Text -eq $invalid) 'Validation explains missing confirmation or invalid input and preserves the draft'
                 Assert-EE ((Get-EEScalar 'SELECT SoCuoi FROM TonCuonLe WHERE id=70') -eq 650) 'Invalid input never writes or reuses an older valid draft'
             }
-            $length.Text='140';$end.Text='660';(Control 'btnXacNhanDoiChieu').PerformClick();Assert-EE ((Control 'tbxSoDau_Sua').Text -eq '0' -and $end.Text -eq '660') 'The user explicitly confirms remaining physical markers'
+            $length.Text='140';$end.Text='660';Assert-EE ((Control 'tbxSoDau_Sua').Text -eq '0' -and $end.Text -eq '660' -and (Control 'btnLuuThayDoi').Enabled) 'Valid physical markers are accepted directly from the existing fields'
             $grid.CurrentCell=$grid.Rows[1].Cells[0];$grid.CurrentCell=$grid.Rows[0].Cells[0]
             Assert-EE ($end.Text -eq '660' -and $length.Text -eq '140') 'Cut draft survives selecting another segment'
         }

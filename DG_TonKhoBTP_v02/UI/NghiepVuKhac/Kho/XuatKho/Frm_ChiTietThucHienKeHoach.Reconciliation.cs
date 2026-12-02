@@ -15,13 +15,10 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
         {
             internal string Length = "", Start = "", End = "";
             internal int Direction;
-            internal bool Numbering;
         }
         private readonly Dictionary<string, ObservationInput> _editorInputs = new Dictionary<string, ObservationInput>();
         private ExecutionReconciliationPreview? _reconciliationPreview;
-        private Button btnXacNhanDoiChieu = null!, btnKiemTraLanTruoc = null!;
-        private CheckBox chkXacNhanDoiMoc = null!;
-        private TextBox tbxXemTruocDoiChieu = null!;
+        private Button btnXacNhanDoiChieu = null!;
 
         private IEnumerable<ExecutionDetailRow> DisplayRows()
         {
@@ -52,22 +49,14 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             label14.Text = "Thực tế đã lưu (m)"; label15.Text = "Thực tế cắt (m)";
             label9.Text = "Số đầu còn lại"; label10.Text = "Số cuối còn lại"; label11.Text = "Chiều cắt";
             btnXacNhanDoiChieu = new Button { Name = "btnXacNhanDoiChieu", Text = "Xác nhận đối chiếu", AutoSize = true, Height = 30 };
-            btnKiemTraLanTruoc = new Button { Name = "btnKiemTraLanTruoc", Text = "Kiểm tra lần trước", AutoSize = true, Height = 30 };
-            chkXacNhanDoiMoc = new CheckBox { Name = "chkXacNhanDoiMoc", Text = "Xác nhận đổi mốc / chiều tại ranh giới này", AutoSize = true, Dock = DockStyle.Fill };
-            tbxXemTruocDoiChieu = new TextBox { Name = "tbxXemTruocDoiChieu", ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill,
-                Font = new Font("Tahoma", 9F), BackColor = SystemColors.ControlLight, BorderStyle = BorderStyle.FixedSingle };
-            var actions = new FlowLayoutPanel { Name = "pnlDoiChieuActions", Dock = DockStyle.Fill, AutoSize = false, WrapContents = false, Margin = Padding.Empty };
-            actions.Controls.Add(btnXacNhanDoiChieu); actions.Controls.Add(btnKiemTraLanTruoc);
             tableLayoutPanel3.SuspendLayout();
-            tableLayoutPanel3.RowCount = 11;
-            tableLayoutPanel3.SetCellPosition(label12, new TableLayoutPanelCellPosition(0, 9));
-            tableLayoutPanel3.SetCellPosition(rtbLyDoSua, new TableLayoutPanelCellPosition(0, 10));
-            tableLayoutPanel3.Controls.Add(chkXacNhanDoiMoc, 0, 6);
-            tableLayoutPanel3.Controls.Add(actions, 0, 7);
-            tableLayoutPanel3.Controls.Add(tbxXemTruocDoiChieu, 0, 8);
-            foreach (Control control in new Control[] { label13, label8, label12, rtbLyDoSua, chkXacNhanDoiMoc, actions, tbxXemTruocDoiChieu })
+            tableLayoutPanel3.RowCount = 9;
+            tableLayoutPanel3.SetCellPosition(label12, new TableLayoutPanelCellPosition(0, 7));
+            tableLayoutPanel3.SetCellPosition(rtbLyDoSua, new TableLayoutPanelCellPosition(0, 8));
+            tableLayoutPanel3.Controls.Add(btnXacNhanDoiChieu, 0, 6);
+            foreach (Control control in new Control[] { label13, label8, label12, rtbLyDoSua, btnXacNhanDoiChieu })
                 tableLayoutPanel3.SetColumnSpan(control, 4);
-            int[] heights = { 26, 30, 28, 28, 30, 28, 26, 36, 100, 24, 65 };
+            int[] heights = { 26, 30, 28, 28, 30, 28, 36, 24, 65 };
             tableLayoutPanel3.RowStyles.Clear();
             foreach (int height in heights) tableLayoutPanel3.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
             tableLayoutPanel3.Height = heights.Sum() + 6; tableLayoutPanel2.Height = 130;
@@ -80,10 +69,8 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             Layout += (s, e) => FitReconciliationColumns();
             FitReconciliationColumns();
             btnXacNhanDoiChieu.Click += (s, e) => ConfirmSelectedObservation();
-            btnKiemTraLanTruoc.Click += (s, e) => SelectPreviousReconciliationRow();
             tbxSoDau_Sua.TextChanged += (s, e) => ReconciliationInputChanged();
             tbxSoCuoi_Sua.TextChanged += (s, e) => ReconciliationInputChanged();
-            chkXacNhanDoiMoc.CheckedChanged += (s, e) => ReconciliationInputChanged();
         }
 
         private void FitReconciliationColumns()
@@ -93,7 +80,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
         }
 
         private ObservationInput ReadObservationInput() => new ObservationInput { Length = textBox2.Text, Start = tbxSoDau_Sua.Text,
-            End = tbxSoCuoi_Sua.Text, Direction = cbxChieu.SelectedValue is int direction ? direction : 0, Numbering = chkXacNhanDoiMoc.Checked };
+            End = tbxSoCuoi_Sua.Text, Direction = cbxChieu.SelectedValue is int direction ? direction : 0 };
 
         private void BindObservationEditor(ExecutionDetailRow row, bool undoing)
         {
@@ -102,18 +89,15 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             tbxSoDau_Sua.Text = input?.Start ?? row.AfterStart.ToString(CultureInfo.InvariantCulture);
             tbxSoCuoi_Sua.Text = input?.End ?? row.AfterEnd.ToString(CultureInfo.InvariantCulture);
             cbxChieu.SelectedValue = input?.Direction ?? row.CutDirection;
-            chkXacNhanDoiMoc.Checked = input?.Numbering ?? false;
             bool editable = !_saving && _snapshot.EditingEnabled && row.PlanStatus == "ACTIVE" && !undoing;
             textBox2.ReadOnly = tbxSoDau_Sua.ReadOnly = tbxSoCuoi_Sua.ReadOnly = !editable;
             tbxSoDau_Sua.Enabled = tbxSoCuoi_Sua.Enabled = true;
-            cbxChieu.Enabled = chkXacNhanDoiMoc.Enabled = editable;
+            cbxChieu.Enabled = editable;
         }
         private void BindReconciliationActions(ExecutionDetailRow? row)
         {
             bool undoing = row?.ReelId != null && _draft.RowEdits.Values.Any(x => x.Undo && _snapshot.Rows.Any(r => r.OperationToken == x.OperationToken && r.ReelId == row.ReelId));
             btnXacNhanDoiChieu.Enabled = !_saving && _snapshot.EditingEnabled && IsCutEditor(row) && row!.PlanStatus == "ACTIVE" && !undoing;
-            btnKiemTraLanTruoc.Enabled = !_saving && row?.ReelId != null && _snapshot.ReelChainRows.Any(x => x.ReelId == row.ReelId && x.CutSequence < row.CutSequence);
-            chkXacNhanDoiMoc.Visible = IsCutEditor(row);
             if (!IsCutEditor(row)) { tbxSoDau_Sua.ReadOnly = tbxSoCuoi_Sua.ReadOnly = true; }
             RenderReconciliationPreview();
         }
@@ -133,20 +117,36 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             if (!ParseLength(input.Length, out int length) || !ParseMarker(input.Start, out int start) || !ParseMarker(input.End, out int end))
             { ShowError("Nhập chiều dài dương và các mốc bằng mét nguyên không âm."); UpdateDraftState(); return; }
             _editorInputs[row.OperationToken] = input;
-            _draft.SetObservation(new ExecutionCutObservation { OperationToken = row.OperationToken, ActualLength = length,
+            var observation = new ExecutionCutObservation { OperationToken = row.OperationToken, ActualLength = length,
                 AfterStart = start, AfterEnd = end, CutDirection = input.Direction, Confirmed = true,
-                ConfirmNumberingChange = input.Numbering, Note = rtbLyDoSua.Text });
+                ConfirmNumberingChange = _draft.Observations.TryGetValue(row.OperationToken, out var confirmed) && confirmed.ConfirmNumberingChange,
+                Note = rtbLyDoSua.Text };
+            if (!observation.ConfirmNumberingChange)
+            {
+                // Only a planner-verified, same-length boundary may be acknowledged here.
+                // A consumption mismatch still requires reviewing the preceding cut.
+                observation.ConfirmNumberingChange = true;
+                var observations = _draft.Observations.Values.Where(x => x.OperationToken != row.OperationToken).ToList();
+                observations.Add(observation);
+                var candidate = ExecutionReconciliationPlanner.Build(_snapshot.CutContext!, observations);
+                var boundary = candidate.Boundaries.FirstOrDefault(x => x.NextOperationToken == row.OperationToken);
+                observation.ConfirmNumberingChange = false;
+                if (boundary != null)
+                {
+                    string code = _snapshot.Reels[row.ReelId!.Value].Code;
+                    string message = "Cuộn " + code + " · " + row.PlanCode + " · đoạn #" + row.DetailId + ":" + Environment.NewLine +
+                        "Mốc trước lần cắt: " + boundary.BeforeStart + " → " + boundary.BeforeEnd +
+                        "; đổi thành " + boundary.AfterStart + " → " + boundary.AfterEnd + "." + Environment.NewLine +
+                        "Chiều dài giữ nguyên " + Math.Abs((long)boundary.BeforeEnd - boundary.BeforeStart) +
+                        " m. Chỉ xác nhận khi thực tế có đổi mốc đánh số hoặc chiều dây." + Environment.NewLine +
+                        "Bạn xác nhận thay đổi mốc / chiều này?";
+                    if (Ask(message, MessageBoxButtons.YesNo) != DialogResult.Yes)
+                    { ShowError("Chưa xác nhận đổi mốc / chiều. Các thông số vừa nhập vẫn được giữ để kiểm tra."); UpdateDraftState(); return; }
+                    observation.ConfirmNumberingChange = true;
+                }
+            }
+            _draft.SetObservation(observation);
             Changed();
-        }
-        private void SelectPreviousReconciliationRow()
-        {
-            var row = SelectedRow(); if (row == null) return;
-            var previous = _snapshot.ReelChainRows.Where(x => x.ReelId == row.ReelId && x.CutSequence < row.CutSequence)
-                .OrderByDescending(x => x.CutSequence).FirstOrDefault();
-            if (previous == null) return;
-            foreach (DataGridViewRow r in grvDsChiTietCuon.Rows)
-                if (((ExecutionDetailRow)r.Tag).OperationToken == previous.OperationToken)
-                { grvDsChiTietCuon.CurrentCell = r.Cells[0]; return; }
         }
         private void RefreshLocalReconciliation()
         {
@@ -159,21 +159,6 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
         }
         private void RenderReconciliationPreview()
         {
-            if (tbxXemTruocDoiChieu == null) return;
-            var lines = new List<string>();
-            if (_reconciliationPreview != null)
-            {
-                lines.AddRange(_reconciliationPreview.ErrorsByKey.Values.Distinct());
-                foreach (var c in _reconciliationPreview.Rows.Where(x => x.State != ExecutionReconciliationState.Unreviewed))
-                    lines.Add(c.Stored.PlanCode + " · đoạn #" + c.Stored.DetailId + ": " + c.Stored.ActualCutLength + " → " + c.Proposed.ActualCutLength +
-                        " m; trước " + c.Proposed.BeforeStart + " → " + c.Proposed.BeforeEnd + "; còn " + c.Proposed.AfterStart + " → " + c.Proposed.AfterEnd + ".");
-                foreach (var b in _reconciliationPreview.ReelBalances.Values)
-                    lines.Add("Tồn dự kiến: " + b.StockLength + " m · Đặt trước: " + b.ReservedLength + " m" + (b.Shortage > 0 ? " · Thiếu " + b.Shortage + " m; xử lý kế hoạch trước khi cắt tiếp." : "."));
-            }
-            else
-                foreach (var b in _snapshot.ReelBalances.Values.Where(x => x.Shortage > 0))
-                    lines.Add("Cuộn đang thiếu " + b.Shortage + " m so với đặt trước. Điều chỉnh thực tế vẫn được lưu.");
-            tbxXemTruocDoiChieu.Text = lines.Count == 0 ? "Xác nhận chiều dài và mốc còn lại thực tế. Nếu không khớp, kiểm tra ngược về lần trước." : string.Join(Environment.NewLine, lines);
             foreach (DataGridViewRow r in grvDsChiTietCuon.Rows)
             {
                 var row = (ExecutionDetailRow)r.Tag;
@@ -185,6 +170,27 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 r.Cells["colDoiChieu"].Value = state;
                 r.Cells["colDoiChieu"].ToolTipText = c?.Message ?? state;
             }
+        }
+
+        private string ReconciliationStatusText()
+        {
+            if (HasUnconfirmedInputs) return "Vui lòng xác nhận các thông số đối chiếu vừa nhập trước khi lưu.";
+            if (_reconciliationPreview?.Valid == false)
+            {
+                var error = _reconciliationPreview.ErrorsByKey.First();
+                var row = _snapshot.ReelChainRows.FirstOrDefault(x => x.OperationToken == error.Key);
+                return (row == null ? "" : row.PlanCode + " · đoạn #" + row.DetailId + ": ") + error.Value +
+                    " Chọn lần cắt cần kiểm tra trong bảng.";
+            }
+            if (_reconciliationPreview?.ReelBalances.Count > 0)
+                return string.Join(Environment.NewLine, _reconciliationPreview.ReelBalances.Values.Select(b =>
+                    "Cuộn " + _snapshot.Reels[b.ReelId].Code + ": tồn " + _snapshot.Reels[b.ReelId].Length + " → " + b.StockLength +
+                    " m · Đặt trước " + b.ReservedLength + " m" + (b.Shortage > 0 ? " · Thiếu " + b.Shortage +
+                    " m; cần xử lý kế hoạch trước khi cắt tiếp." : ".")));
+            var shortage = _snapshot.ReelBalances.Values.FirstOrDefault(x => x.Shortage > 0);
+            if (shortage != null) return "Cuộn " + _snapshot.Reels[shortage.ReelId].Code + " đang thiếu " + shortage.Shortage +
+                " m so với đặt trước. Điều chỉnh thực tế vẫn được lưu.";
+            return HasCutImpact ? CutImpactMessage : "";
         }
     }
 }

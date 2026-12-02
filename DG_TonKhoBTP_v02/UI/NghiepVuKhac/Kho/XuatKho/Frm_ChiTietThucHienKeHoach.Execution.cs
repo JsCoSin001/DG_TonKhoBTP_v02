@@ -100,8 +100,14 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             FitImpactLabel();
         }
 
-        private void FitImpactLabel() => lblTacDong.MaximumSize = new Size(Math.Max(1,
-            tableLayoutPanel4.ClientSize.Width - tableLayoutPanel4.Padding.Horizontal - lblTacDong.Margin.Horizontal), 0);
+        private void FitImpactLabel()
+        {
+            lblTacDong.MaximumSize = new Size(Math.Max(1,
+                tableLayoutPanel4.ClientSize.Width - tableLayoutPanel4.Padding.Horizontal - lblTacDong.Margin.Horizontal), 0);
+            int height = Math.Max(112, lblTacDong.PreferredHeight + lblTacDong.Margin.Vertical +
+                Math.Max(btnLuuThayDoi.Height + btnLuuThayDoi.Margin.Vertical, btnĐóng.Height + btnĐóng.Margin.Vertical) + tableLayoutPanel4.Padding.Vertical);
+            if (tableLayoutPanel4.Height != height) tableLayoutPanel4.Height = height;
+        }
 
         private ExecutionDetailRow? SelectedRow() => grvDsChiTietCuon.CurrentRow?.Tag as ExecutionDetailRow;
         private void BindAll()
@@ -284,7 +290,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 if (!IsDisposed && !_saving && generation == _generation)
                 {
                     _batchImpact = preview.Valid ? ConfirmationText(request, preview) : preview.Message;
-                    if (preview.Reconciliation != null) { _reconciliationPreview = preview.Reconciliation; RenderReconciliationPreview(); UpdateDraftState(); }
+                    if (preview.Reconciliation != null) { _reconciliationPreview = preview.Reconciliation; RenderReconciliationPreview(); UpdateDraftState(); ShowError(""); }
                 }
             }
             catch (Exception) { /* Background checks never interrupt typing. Save checks again and reports failures. */ }
@@ -305,15 +311,39 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                     ((long)edit.NewEnd - edit.NewDirection * reel.Length) + " → " + edit.NewEnd + "; giữ nguyên tồn " + reel.Length + " m.");
             }
             lines.AddRange(preview.ImpactByReelId.Values);
+            var reconciledKeys = new HashSet<string>();
+            if (preview.Reconciliation != null)
+            {
+                foreach (var b in preview.Reconciliation.ReelBalances.Values)
+                {
+                    var reel = _snapshot.Reels[b.ReelId];
+                    lines.Add("Cuộn " + reel.Code + ": tồn " + reel.Length + " → " + b.StockLength + " m; mốc hiện tại " +
+                        reel.Start + " → " + reel.End + "; đặt trước " + b.ReservedLength + " m" +
+                        (b.Shortage > 0 ? "; thiếu " + b.Shortage + " m." : "."));
+                }
+                foreach (var c in preview.Reconciliation.Rows.Where(x => x.State != ExecutionReconciliationState.Unreviewed))
+                {
+                    reconciledKeys.Add(c.Stored.RowKey);
+                    lines.Add(c.Stored.PlanCode + " · đoạn #" + c.Stored.DetailId + ": thực tế " + c.Stored.ActualCutLength + " → " +
+                        c.Proposed.ActualCutLength + " m; mốc trước cắt " + c.Stored.BeforeStart + " → " + c.Stored.BeforeEnd +
+                        " thành " + c.Proposed.BeforeStart + " → " + c.Proposed.BeforeEnd + "; mốc còn lại " +
+                        c.Stored.AfterStart + " → " + c.Stored.AfterEnd + " thành " + c.Proposed.AfterStart + " → " + c.Proposed.AfterEnd + ".");
+                }
+            }
             // TAKE quantities come from the actual row above, not an assumed single reel.
-            lines.AddRange(preview.ImpactByRowKey.Where(p => !_snapshot.Rows.Any(r => r.RowKey == p.Key && r.Kind == "TAKE")).Select(p => p.Value));
+            lines.AddRange(preview.ImpactByRowKey.Where(p => !reconciledKeys.Contains(p.Key) &&
+                !_snapshot.Rows.Any(r => r.RowKey == p.Key && r.Kind == "TAKE")).Select(p => p.Value));
             lines.Add("Lý do sửa: " + rtbLyDoSua.Text); return string.Join(Environment.NewLine, lines);
         }
         private DialogResult Ask(string text, MessageBoxButtons buttons) => DialogPrompt != null ? DialogPrompt(text, buttons) :
             MessageBox.Show(this, text, Text, buttons, MessageBoxIcon.Question);
         private void ShowError(string message)
         {
-            if (!IsDisposed) lblTacDong.Text = message.Length == 0 && HasCutImpact ? CutImpactMessage : message;
+            if (!IsDisposed)
+            {
+                lblTacDong.Text = message.Length == 0 ? ReconciliationStatusText() : message;
+                FitImpactLabel();
+            }
         }
 
         private async Task<bool> SaveAsync()

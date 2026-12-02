@@ -20,6 +20,9 @@ try {
         $actual=$form.Controls.Find('textBox1',$true)[0];$length=$form.Controls.Find('textBox2',$true)[0]
         $start=$form.Controls.Find('tbxSoDau_Sua',$true)[0];$end=$form.Controls.Find('tbxSoCuoi_Sua',$true)[0]
         $direction=$form.Controls.Find('cbxChieu',$true)[0];$confirm=$form.Controls.Find('btnXacNhanDoiChieu',$true)[0]
+        $flags=[Reflection.BindingFlags]'Instance,NonPublic';$script:NumberingDialogs=0
+        $ask=[Func[string,Windows.Forms.MessageBoxButtons,Windows.Forms.DialogResult]]{param($text,$buttons) $script:NumberingDialogs++;return [Windows.Forms.DialogResult]::Yes}
+        $form.GetType().GetProperty('DialogPrompt',$flags).SetValue($form,$ask)
         $form.Controls.Find('rtbLyDoSua',$true)[0].Text='Physical measurements'
         $grid.CurrentCell=$grid.Rows[0].Cells[0]
         Assert-EE ($actual.Text -eq '150' -and $length.Text -eq '150' -and -not $end.ReadOnly -and $end.Text -eq '350') 'Editor shows saved actual length and remaining physical markers'
@@ -31,7 +34,8 @@ try {
         Assert-EE ($preview.Valid -and $preview.Rows[1].Proposed.BeforeEnd -eq 360 -and $preview.Rows[1].Proposed.AfterEnd -eq 260) 'Forward preview propagates an explicitly confirmed correction'
         $grid.CurrentCell=$grid.Rows[1].Cells[0]
         $length.Text='110';$start.Text='360';$end.Text='110';$direction.SelectedValue=-1
-        $form.Controls.Find('chkXacNhanDoiMoc',$true)[0].Checked=$true;$confirm.PerformClick()
+        $confirm.PerformClick()
+        Assert-EE ($script:NumberingDialogs -eq 1) 'Reversing a same-length boundary asks for explicit confirmation without a checkbox'
         $preview=$form.GetType().GetField('_reconciliationPreview',$flags).GetValue($form)
         Assert-EE ($preview.Valid -and $preview.Rows[1].Proposed.AfterStart -eq 360 -and $preview.Rows[1].Proposed.AfterEnd -eq 110) 'An explicitly confirmed reversed boundary preserves physical length'
         $grid.CurrentCell=$grid.Rows[0].Cells[0]

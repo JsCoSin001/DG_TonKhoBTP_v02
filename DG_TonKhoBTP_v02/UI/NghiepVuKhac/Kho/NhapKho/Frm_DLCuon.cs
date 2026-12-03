@@ -134,6 +134,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.NhapKho
             {
                 TTCuonDay_ID = item.TTCuonDay_ID,
                 TTCuonDay_CD_ID = item.TTCuonDay_CD_ID,
+                LaTonDau = item.LaTonDau,
                 CoLichSuDownstream = item.CoLichSuDownstream,
                 TTLo_ID = item.TTLo_ID,
                 KichThuocLo = item.KichThuocLo ?? string.Empty,
@@ -590,7 +591,8 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.NhapKho
             if (!IsCuonRow(row)) return;
 
             // Dữ liệu đã có trong DB phải được bảo toàn tuyệt đối.
-            if (TryGetSourceId(row, out _))
+            if (TryGetSourceId(row, out _)
+                || (TryGetTTCuonDayId(row, out long cuonId) && GetOriginalByTTCuonDayId(cuonId)?.LaTonDau == true))
                 return;
 
             if (_nullSoDauSoCuoiChoCuonMoi)
@@ -1234,16 +1236,17 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.NhapKho
                     return;
                 }
 
-                if (!TryGetSourceId(row, out long sourceId))
-                {
-                    FrmWaiting.ShowGifAlert($"Dòng {i + 1}: không xác định được TTCuonDay_CD_ID nguồn.");
-                    return;
-                }
-
                 ThongTinCuonDay original = GetOriginalByTTCuonDayId(ttCuonDayId);
                 if (original == null)
                 {
                     FrmWaiting.ShowGifAlert($"Dòng {i + 1}: không tìm thấy TTCuonDay id={ttCuonDayId} trong dữ liệu caller truyền vào.");
+                    return;
+                }
+
+                bool coNguonSanXuat = TryGetSourceId(row, out long sourceId);
+                if (!coNguonSanXuat && !original.LaTonDau)
+                {
+                    FrmWaiting.ShowGifAlert($"Dòng {i + 1}: không xác định được TTCuonDay_CD_ID nguồn.");
                     return;
                 }
 
@@ -1312,7 +1315,8 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.NhapKho
                 result.Add(new ThongTinCuonDay
                 {
                     TTCuonDay_ID = ttCuonDayId,
-                    TTCuonDay_CD_ID = sourceId,
+                    TTCuonDay_CD_ID = coNguonSanXuat ? (long?)sourceId : null,
+                    LaTonDau = original.LaTonDau,
                     CoLichSuDownstream = false,
                     TTLo_ID = ttLoId,
                     KichThuocLo = kichThuocLo,

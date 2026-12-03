@@ -18,6 +18,8 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.NhapKho
 {
     public partial class Frm_NhapKhoTP_TheoNgay : Form
     {
+        public bool DaTaoTonDau { get; private set; }
+
         // -1: "Không" (không áp dụng lọc máy); 0: "Toàn bộ" (máy công đoạn 5).
         private const int KhongLocMayId = -1;
 
@@ -295,11 +297,25 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.NhapKho
             // ComboBox Ca vẫn cho phép nhập text bằng tay.
             cbxCa.TextUpdate += (s, e) => KhiThayDoiBoLocGoiY();
             btnNhapKho.Click += btnNhapKho_Click;
+            btnTaoTonDau.Click += btnTaoTonDau_Click;
             cbxAll.CheckedChanged += cbxAll_CheckedChanged;
             dsNhapKho.CellContentClick += dsNhapKho_CellContentClick;
             dsNhapKho.CellValueChanged += dsNhapKho_CellValueChanged;
             dsNhapKho.CurrentCellDirtyStateChanged += dsNhapKho_CurrentCellDirtyStateChanged;
             dsNhapKho.CellValidating += dsNhapKho_CellValidating;
+        }
+
+        private void btnTaoTonDau_Click(object sender, EventArgs e)
+        {
+            if (!UserContext.IsAuthenticated || (!UserContext.HasRole(RoleNames.Wh) && !UserContext.HasRole(RoleNames.Admin)))
+            {
+                FrmWaiting.ShowGifAlert("Bạn cần cấp quyền để thực hiện yêu cầu này.");
+                return;
+            }
+
+            using var frm = new Frm_TaoTonDau { StartPosition = FormStartPosition.CenterParent };
+            frm.ShowDialog(this);
+            DaTaoTonDau |= frm.DaLuu;
         }
 
         private string TaoDauVetBoLocGoiY()

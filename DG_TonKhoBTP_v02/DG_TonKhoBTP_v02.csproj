@@ -183,6 +183,7 @@
     <Compile Include="Database\Kho\BaoCaoTonKhoLo_DB.cs" />
     <Compile Include="Database\Kho\NhapKhoNVL_DB.cs" />
     <Compile Include="Database\Kho\NhapKho_DB.cs" />
+    <Compile Include="Database\Kho\NhapKho_DB.TonDau.cs" />
     <Compile Include="Database\DatabaseHelper.cs" />
     <Compile Include="Database\CongDoanTimKiem_DB.cs" />
     <Compile Include="Database\DB_Base.cs" />
@@ -250,6 +251,7 @@
     <Compile Include="Models\KiemKe.cs" />
     <Compile Include="Models\LoginClass.cs" />
     <Compile Include="Models\Kho\NhapKho_Model.cs" />
+    <Compile Include="Models\Kho\NhapKhoTonDau.cs" />
     <Compile Include="Models\OtherClass.cs" />
     <Compile Include="Models\SanXuat\DraftContext.cs" />
     <Compile Include="Models\SanXuat\DraftSubmitData.cs" />

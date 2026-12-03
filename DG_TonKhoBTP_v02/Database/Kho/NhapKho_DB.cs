@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 namespace DG_TonKhoBTP_v02.Database.ChatLuong
 {
-    public static class NhapKho_DB
+    public static partial class NhapKho_DB
     {
         private const string SourceRemainingCte = @"
                 WITH source_remaining AS (
@@ -223,7 +223,7 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
             {
                 ct.ThrowIfCancellationRequested();
                 const string sql = @"
-                    SELECT id, Ten
+                    SELECT id, Ten, Ma
                     FROM DanhSachMaSP
                     WHERE KieuSP = 'TP'
                       AND Ten_KhongDau LIKE @keyword COLLATE NOCASE
@@ -771,7 +771,7 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                 ? (object)item.TTLo_ID.Value
                 : DBNull.Value);
         }
-        private static bool TableExists(SQLiteConnection conn, SQLiteTransaction tran, string tableName)
+        private static bool TableExists(SQLiteConnection conn, SQLiteTransaction? tran, string tableName)
         {
             using var cmd = new SQLiteCommand(@"
                 SELECT 1
@@ -1405,11 +1405,10 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
             if (capNhatTTCuonDay)
             {
                 if (dsCuon.Any(x => x == null
-                    || !x.TTCuonDay_ID.HasValue || x.TTCuonDay_ID.Value <= 0
-                    || !x.TTCuonDay_CD_ID.HasValue || x.TTCuonDay_CD_ID.Value <= 0))
+                    || !x.TTCuonDay_ID.HasValue || x.TTCuonDay_ID.Value <= 0))
                 {
                     throw new InvalidOperationException(
-                        "Có dòng cuộn/lô không xác định được TTCuonDay_ID hoặc TTCuonDay_CD_ID nguồn.");
+                        "Có dòng cuộn/lô không xác định được TTCuonDay_ID.");
                 }
 
                 long duplicateId = dsCuon
@@ -1425,8 +1424,7 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
             using var tran = conn.BeginTransaction();
             try
             {
-                // Không tin TTThanhPham_ID/ngày/MaBin/số mét từ UI khi sửa.
-                // Đọc danh tính thật của lần nhập trong cùng transaction.
+                // Đọc lại nguồn trong giao dịch. ID nguồn trên form dùng để nhận biết phiếu đã bị thay thế.
                 long ttThanhPhamIdThucTe;
                 using (var cmd = new SQLiteCommand(@"
                     SELECT TTThanhPham_ID
@@ -1444,6 +1442,12 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                         throw new InvalidOperationException(
                             $"TTNhapKhoTP id={idNhapKho} không có TTThanhPham_ID hợp lệ.");
                 }
+                if (ttThanhPhamIdCu > 0 && ttThanhPhamIdCu != ttThanhPhamIdThucTe)
+                    throw new InvalidOperationException("Phiếu nhập đã thay đổi. Hãy tải lại danh sách và chọn lại phiếu.");
+
+                bool laTonDau = LaPhieuTonDau(conn, tran, idNhapKho, out bool coQrTonDauDaDung);
+                if (capNhatTTCuonDay && laTonDau && dsCuon.Count != 1)
+                    throw new InvalidOperationException("Phiếu tồn đầu phải giữ đúng một dòng cuộn/lô.");
 
                 // Header chỉ cho sửa GhiChu.
                 using (var cmd = new SQLiteCommand(@"
@@ -1488,7 +1492,8 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                             throw new InvalidOperationException(
                                 $"TTCuonDay id={ttCuonDayId} không thuộc TTNhapKhoTP id={idNhapKho}.");
 
-                        if (!old.SourceId.HasValue || old.SourceId.Value != item.TTCuonDay_CD_ID.Value)
+                        if (laTonDau ? old.SourceId.HasValue || item.TTCuonDay_CD_ID.HasValue
+                            : !old.SourceId.HasValue || old.SourceId <= 0 || old.SourceId != item.TTCuonDay_CD_ID)
                             throw new InvalidOperationException(
                                 $"TTCuonDay id={ttCuonDayId}: TTCuonDay_CD_ID nguồn không được thay đổi khi sửa phiếu.");
 
@@ -1515,7 +1520,10 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                                 "Việc cuộn chẵn chuyển thành cuộn lẻ chỉ được thực hiện tại B3 khi cắt lần đầu.");
                         }
 
-                        if (old.CoLichSuDownstream)
+                        if (laTonDau && (item.TTLo_ID != old.TTLoId || item.SoDau < 0 || item.soCuoi < 0))
+                            throw new InvalidOperationException("Giữ kích thước lô và dùng mốc không âm khi sửa phiếu tồn đầu.");
+
+                        if (old.CoLichSuDownstream || coQrTonDauDaDung)
                         {
                             bool protectedChanged =
                                 old.SoCuon != item.SoCuon
@@ -1568,7 +1576,7 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                     getSource.Parameters.Add("@SourceId", DbType.Int64);
                     getSource.Parameters["@HeaderId"].Value = idNhapKho;
 
-                    foreach (var group in dsCuon.GroupBy(x => x.TTCuonDay_CD_ID.Value))
+                    foreach (var group in dsCuon.Where(x => x.TTCuonDay_CD_ID.HasValue).GroupBy(x => x.TTCuonDay_CD_ID.Value))
                     {
                         long sourceId = group.Key;
                         int tongSoCuonYeuCau = group.Sum(x => x.SoCuon);
@@ -1687,7 +1695,7 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                             long id = item.TTCuonDay_ID.Value;
                             TTCuonDayEditState old = hienTai[id];
 
-                            if (old.CoLichSuDownstream)
+                            if (old.CoLichSuDownstream || coQrTonDauDaDung)
                             {
                                 updateLockedNote.Parameters["@GhiChu"].Value = item.Ghichu ?? string.Empty;
                                 updateLockedNote.Parameters["@Id"].Value = id;
@@ -1748,10 +1756,11 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                     double delta = tongCu - tongMoi;
                     using (var updateTp = new SQLiteCommand(@"
                         UPDATE TTThanhPham
-                        SET ChieuDaiSau = MAX(0, IFNULL(ChieuDaiSau,0) + @Delta)
+                        SET ChieuDaiSau = CASE WHEN @TonDau=1 THEN 0 ELSE MAX(0, IFNULL(ChieuDaiSau,0) + @Delta) END
                         WHERE id=@id;", conn, tran))
                     {
                         updateTp.Parameters.AddWithValue("@Delta", delta);
+                        updateTp.Parameters.AddWithValue("@TonDau", laTonDau ? 1 : 0);
                         updateTp.Parameters.AddWithValue("@id", ttThanhPhamIdThucTe);
                         if (updateTp.ExecuteNonQuery() != 1)
                             throw new InvalidOperationException(
@@ -1761,6 +1770,14 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                     // Cuộn chẵn không được sửa/xoá đến mức tồn sau thay đổi nhỏ hơn lượng
                     // các kế hoạch ACTIVE đang giữ chỗ.
                     KiemTraTonCuonChanSauThayDoi(conn, tran, ttThanhPhamIdThucTe);
+                    if (laTonDau)
+                    {
+                        var dongCu = hienTai.Values.Single();
+                        var dongMoi = dsCuon[0];
+                        if (LaCuonChan(dongCu.SoDau, dongCu.SoCuoi)
+                            && (dongMoi.SoCuon < dongCu.SoCuon || dongMoi.TongChieuDai != dongCu.ChieuDai1Cuon))
+                            KiemTraQuyCachTonDauSauThayDoi(conn, tran, ttThanhPhamIdThucTe, dongCu.ChieuDai1Cuon);
+                    }
                 }
 
                 tran.Commit();
@@ -2236,12 +2253,13 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
         /// - Chỉ được xoá khi KHÔNG có bất kỳ TTCuonDay nào của lần nhập đã phát sinh
         ///   LichSuCatDay hoặc TTXuatKho.
         /// - Nếu chỉ một TTCuonDay có downstream thì chặn xoá toàn bộ TTNhapKhoTP.
-        /// - Khi xoá thành công, hoàn trả tổng chiều dài thực tế của các TTCuonDay
-        ///   về TTThanhPham.ChieuDaiSau.
-        /// - Không tin snapshot TTThanhPham_ID / số mét từ UI; toàn bộ dữ liệu dùng để xoá
-        ///   được đọc lại trong cùng transaction.
+        /// - Xóa nguồn tồn đầu chưa dùng hoặc hoàn trả chiều dài về nguồn sản xuất.
+        /// - Đọc dữ liệu để xóa trong cùng giao dịch.
         /// </summary>
         public static void XoaMotDong(long idNhapKho)
+            => XoaMotDong(idNhapKho, 0);
+
+        public static void XoaMotDong(long idNhapKho, long ttThanhPhamIdCu)
         {
             if (idNhapKho <= 0)
                 throw new ArgumentException("idNhapKho không hợp lệ.", nameof(idNhapKho));
@@ -2270,11 +2288,14 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                         throw new InvalidOperationException(
                             $"TTNhapKhoTP id={idNhapKho} không có TTThanhPham_ID hợp lệ.");
                 }
+                if (ttThanhPhamIdCu > 0 && ttThanhPhamIdCu != ttThanhPhamId)
+                    throw new InvalidOperationException("Phiếu nhập đã thay đổi. Hãy tải lại danh sách và chọn lại phiếu.");
 
+                bool laTonDau = LaPhieuTonDau(conn, tran, idNhapKho, out bool coQrTonDauDaDung);
                 Dictionary<long, TTCuonDayEditState> dsTTCuonDay =
                     LayTrangThaiTTCuonDayDeSua(conn, tran, idNhapKho);
 
-                if (dsTTCuonDay.Values.Any(x => x.CoLichSuDownstream))
+                if (coQrTonDauDaDung || dsTTCuonDay.Values.Any(x => x.CoLichSuDownstream))
                 {
                     throw new InvalidOperationException(
                         "Không thể xoá lần nhập kho vì có cuộn/lô đã được nghiệp vụ phía sau sử dụng.");
@@ -2313,6 +2334,17 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                     cmd.Parameters.AddWithValue("@id", idNhapKho);
                     if (cmd.ExecuteNonQuery() != 1)
                         throw new InvalidOperationException($"Không xoá được TTNhapKhoTP id={idNhapKho}.");
+                }
+
+                if (laTonDau)
+                {
+                    KiemTraTonCuonChanSauThayDoi(conn, tran, ttThanhPhamId);
+                    var dong = dsTTCuonDay.Values.Single();
+                    if (LaCuonChan(dong.SoDau, dong.SoCuoi))
+                        KiemTraQuyCachTonDauSauThayDoi(conn, tran, ttThanhPhamId, dong.ChieuDai1Cuon);
+                    XoaNguonTonDauChuaDung(conn, tran, ttThanhPhamId);
+                    tran.Commit();
+                    return;
                 }
 
                 using (var cmd = new SQLiteCommand(@"
@@ -2356,6 +2388,7 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
             if (idNhapKho <= 0) return result;
 
             using var conn = DB_Base.OpenConnection();
+            bool laTonDau = LaPhieuTonDau(conn, null, idNhapKho, out bool coQrTonDauDaDung);
 
             bool coBangLichSuCatDay = TableExists(conn, null, "LichSuCatDay");
             bool coBangTTXuatKho = TableExists(conn, null, "TTXuatKho");
@@ -2432,7 +2465,8 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                     TTCuonDay_CD_ID = reader["TTCuonDay_CD_ID"] == DBNull.Value
                         ? (long?)null
                         : Convert.ToInt64(reader["TTCuonDay_CD_ID"]),
-                    CoLichSuDownstream = Convert.ToInt32(reader["CoLichSuDownstream"]) == 1,
+                    LaTonDau = laTonDau,
+                    CoLichSuDownstream = coQrTonDauDaDung || Convert.ToInt32(reader["CoLichSuDownstream"]) == 1,
                     TTLo_ID = reader["TTLo_ID"] == DBNull.Value ? (int?)null : Convert.ToInt32(reader["TTLo_ID"]),
                     KichThuocLo = reader["KichThuocLo"] == DBNull.Value
                         ? string.Empty

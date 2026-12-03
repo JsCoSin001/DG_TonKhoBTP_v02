@@ -15,8 +15,10 @@ namespace DG_TonKhoBTP_v02.Models
         /// </summary>
         public long? TTCuonDay_ID { get; set; } = null;
 
-        /// <summary>FK tới TTCuonDay_CD.id. Null đối với dòng nguồn mới chưa được lưu.</summary>
+        /// <summary>FK tới TTCuonDay_CD.id. Null nếu chưa có nguồn sản xuất hoặc là phiếu tồn đầu.</summary>
         public long? TTCuonDay_CD_ID { get; set; } = null;
+
+        public bool LaTonDau { get; set; }
 
         /// <summary>
         /// Được caller nạp từ DB trước khi mở Frm_DLCuon. Frm_DLCuon không tự truy vấn DB.

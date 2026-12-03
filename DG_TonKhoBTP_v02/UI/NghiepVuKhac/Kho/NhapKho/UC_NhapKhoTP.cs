@@ -170,12 +170,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.NhapKho
             {
                 if (row.IsNewRow) continue;
 
-                if (!TryGetGridSourceId(row, out long sourceId))
-                {
-                    error = "Có dòng cuộn/lô không xác định được TTCuonDay_CD_ID nguồn.";
-                    return false;
-                }
-
+                bool coNguonSanXuat = TryGetGridSourceId(row, out long sourceId);
                 long? ttCuonDayId = GetGridTTCuonDayId(row);
                 ThongTinCuonDay source = null;
 
@@ -183,7 +178,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.NhapKho
                 {
                     byTTCuonDayId.TryGetValue(ttCuonDayId.Value, out source);
                 }
-                else if (bySourceId.TryGetValue(sourceId, out List<ThongTinCuonDay> candidates)
+                else if (coNguonSanXuat && bySourceId.TryGetValue(sourceId, out List<ThongTinCuonDay> candidates)
                     && candidates.Count == 1)
                 {
                     source = candidates[0];
@@ -197,9 +192,15 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.NhapKho
                     return false;
                 }
 
+                if (!coNguonSanXuat && (!source.LaTonDau || !ttCuonDayId.HasValue))
+                {
+                    error = "Có dòng cuộn/lô không xác định được TTCuonDay_CD_ID nguồn.";
+                    return false;
+                }
+
                 if (!int.TryParse(row.Cells["col_SoLuong"].Value?.ToString(), out int soCuon) || soCuon <= 0)
                 {
-                    error = $"TTCuonDay_CD id={sourceId}: số cuộn không hợp lệ.";
+                    error = "Số cuộn không hợp lệ.";
                     return false;
                 }
 
@@ -217,7 +218,8 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.NhapKho
                 result.Add(new ThongTinCuonDay
                 {
                     TTCuonDay_ID = ttCuonDayId ?? source.TTCuonDay_ID,
-                    TTCuonDay_CD_ID = sourceId,
+                    TTCuonDay_CD_ID = coNguonSanXuat ? (long?)sourceId : null,
+                    LaTonDau = source.LaTonDau,
                     CoLichSuDownstream = source.CoLichSuDownstream,
                     TTLo_ID = source.TTLo_ID,
                     KichThuocLo = source.KichThuocLo ?? string.Empty,
@@ -528,10 +530,8 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.NhapKho
 
             try
             {
-                // Giữ nguyên nghiệp vụ hiện tại: DB layer tự kiểm tra downstream,
-                // xoá TTNhapKhoTP/TTCuonDay và hoàn trả ChieuDaiSau cho TTThanhPham.
                 long idDaXoa = _editingIdNhapKho;
-                NhapKho_DB.XoaMotDong(idDaXoa);
+                NhapKho_DB.XoaMotDong(idDaXoa, _selectedTTThanhPhamID ?? 0);
 
                 int rowIndex = TimRowIndexTheoId(idDaXoa);
                 if (rowIndex >= 0 && rowIndex < grvDSNhapKho.Rows.Count)
@@ -581,7 +581,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.NhapKho
 
                 NhapKho_DB.CapNhatNhapKho(
                     idNhapKho: _editingIdNhapKho,
-                    ttThanhPhamIdCu: 0,
+                    ttThanhPhamIdCu: _selectedTTThanhPhamID ?? 0,
                     soMetCu: 0,
                     model: model,
                     dsCuon: dsCuon,
@@ -694,8 +694,9 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.NhapKho
                 return;
             }
 
-            using (var frm = new Frm_NhapKhoTP_TheoNgay())
-                frm.ShowDialog(this);
+            using var frm = new Frm_NhapKhoTP_TheoNgay();
+            frm.ShowDialog(this);
+            if (frm.DaTaoTonDau) RefreshCurrentFilter();
         }
 
         protected override void OnHandleDestroyed(EventArgs e)

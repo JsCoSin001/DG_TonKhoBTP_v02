@@ -38,6 +38,7 @@ namespace DG_TonKhoBTP_v02.Database
         // Thiết lập đường dẫn đến cơ sở dữ liệu SQLite
         public static void SetDatabasePath(string path)
         {
+            //path = "D:\\Database\\QLSX_v02.db";
             string dataSource = DB_Base.ToSQLiteDataSource(path);
             _connStr = $"Data Source={dataSource};Version=3;Foreign Keys=True;";
         }

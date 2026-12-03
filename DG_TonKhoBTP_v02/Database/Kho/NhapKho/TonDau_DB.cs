@@ -41,8 +41,13 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                 ct.ThrowIfCancellationRequested();
                 using var conn = DB_Base.OpenConnection();
                 return BangTonDau(conn, null, @"
-                    SELECT MaBin FROM TTThanhPham WHERE instr(UPPER(MaBin),UPPER(@Tim))>0
-                    ORDER BY MaBin LIMIT 30", P("@Tim", (keyword ?? string.Empty).Trim()));
+                    SELECT tp.MaBin
+                    FROM TTThanhPham tp
+                    INNER JOIN DanhSachMaSP sp ON sp.id = tp.DanhSachSP_ID
+                    WHERE sp.KieuSP = 'TP'
+                      AND instr(UPPER(tp.MaBin), UPPER(@Tim)) > 0
+                    ORDER BY tp.MaBin
+                    LIMIT 30", P("@Tim", (keyword ?? string.Empty).Trim()));
             }, ct);
         }
 

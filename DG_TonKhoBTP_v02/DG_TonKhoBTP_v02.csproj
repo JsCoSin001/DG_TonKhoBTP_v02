@@ -145,6 +145,12 @@
     <Compile Include="Database\Kho\XuatKho\ExecutionEdit_DB.Preview.cs" />
     <Compile Include="Database\Kho\XuatKho\ExecutionEdit_DB.Undo.cs" />
     <Compile Include="Models\SanXuat\MonthyReport_Model.cs" />
+    <Compile Include="UI\NghiepVuKhac\Kho\NhapKho\Frm_TaoTonDau.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="UI\NghiepVuKhac\Kho\NhapKho\Frm_TaoTonDau.Designer.cs">
+      <DependentUpon>Frm_TaoTonDau.cs</DependentUpon>
+    </Compile>
     <Compile Include="UI\NghiepVuKhac\Kho\XuatKho\ExecutionEditDraft.cs" />
     <Compile Include="UI\NghiepVuKhac\Kho\XuatKho\Frm_ChiTietThucHienKeHoach.CutLength.cs">
       <SubType>Form</SubType>
@@ -680,6 +686,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="UI\NghiepVuKhac\Kho\NhapKho\Frm_NhapKhoTP_TheoNgay.resx">
       <DependentUpon>Frm_NhapKhoTP_TheoNgay.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="UI\NghiepVuKhac\Kho\NhapKho\Frm_TaoTonDau.resx">
+      <DependentUpon>Frm_TaoTonDau.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="UI\NghiepVuKhac\Kho\NhapKho\UC_NhapKhoNVL.resx">
       <DependentUpon>UC_NhapKhoNVL.cs</DependentUpon>

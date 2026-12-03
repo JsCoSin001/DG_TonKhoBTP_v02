@@ -56,6 +56,8 @@
             this.groupBox3 = new System.Windows.Forms.GroupBox();
             this.tableLayoutPanel2 = new System.Windows.Forms.TableLayoutPanel();
             this.cbxXuatExcel = new System.Windows.Forms.CheckBox();
+            this.flowLayoutPanel1 = new System.Windows.Forms.FlowLayoutPanel();
+            this.btnTaoTonDau = new System.Windows.Forms.Button();
             this.panel1.SuspendLayout();
             this.panel2.SuspendLayout();
             this.groupBox4.SuspendLayout();
@@ -67,6 +69,7 @@
             this.panel5.SuspendLayout();
             this.groupBox3.SuspendLayout();
             this.tableLayoutPanel2.SuspendLayout();
+            this.flowLayoutPanel1.SuspendLayout();
             this.SuspendLayout();
             // 
             // panel1
@@ -76,7 +79,7 @@
             this.panel1.Location = new System.Drawing.Point(3, 3);
             this.panel1.Margin = new System.Windows.Forms.Padding(4);
             this.panel1.Name = "panel1";
-            this.panel1.Size = new System.Drawing.Size(1534, 40);
+            this.panel1.Size = new System.Drawing.Size(1722, 40);
             this.panel1.TabIndex = 0;
             // 
             // label1
@@ -86,7 +89,7 @@
             this.label1.Location = new System.Drawing.Point(0, 0);
             this.label1.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
             this.label1.Name = "label1";
-            this.label1.Size = new System.Drawing.Size(1534, 40);
+            this.label1.Size = new System.Drawing.Size(1722, 40);
             this.label1.TabIndex = 0;
             this.label1.Text = "BIỂU NHẬP KHO THEO NGÀY";
             this.label1.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
@@ -99,7 +102,7 @@
             this.panel2.Location = new System.Drawing.Point(3, 3);
             this.panel2.Name = "panel2";
             this.panel2.Padding = new System.Windows.Forms.Padding(0, 0, 5, 0);
-            this.panel2.Size = new System.Drawing.Size(1126, 96);
+            this.panel2.Size = new System.Drawing.Size(1314, 96);
             this.panel2.TabIndex = 1;
             // 
             // groupBox4
@@ -109,7 +112,7 @@
             this.groupBox4.Font = new System.Drawing.Font("Tahoma", 9.75F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.groupBox4.Location = new System.Drawing.Point(0, 0);
             this.groupBox4.Name = "groupBox4";
-            this.groupBox4.Size = new System.Drawing.Size(1121, 96);
+            this.groupBox4.Size = new System.Drawing.Size(1309, 96);
             this.groupBox4.TabIndex = 2;
             this.groupBox4.TabStop = false;
             this.groupBox4.Text = "Tìm kiếm";
@@ -124,7 +127,6 @@
             this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 286F));
             this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 200F));
             this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tableLayoutPanel1.Controls.Add(this.btnTimKiem, 6, 1);
             this.tableLayoutPanel1.Controls.Add(this.label4, 2, 0);
             this.tableLayoutPanel1.Controls.Add(this.dtNgayBD, 0, 1);
             this.tableLayoutPanel1.Controls.Add(this.dtNgayKT, 1, 1);
@@ -137,6 +139,7 @@
             this.tableLayoutPanel1.Controls.Add(this.cbxLOT, 5, 1);
             this.tableLayoutPanel1.Controls.Add(this.label3, 3, 0);
             this.tableLayoutPanel1.Controls.Add(this.cbxMay, 3, 1);
+            this.tableLayoutPanel1.Controls.Add(this.flowLayoutPanel1, 6, 1);
             this.tableLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Fill;
             this.tableLayoutPanel1.Font = new System.Drawing.Font("Tahoma", 11.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.tableLayoutPanel1.Location = new System.Drawing.Point(3, 19);
@@ -144,14 +147,14 @@
             this.tableLayoutPanel1.RowCount = 2;
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 28F));
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tableLayoutPanel1.Size = new System.Drawing.Size(1115, 74);
+            this.tableLayoutPanel1.Size = new System.Drawing.Size(1303, 74);
             this.tableLayoutPanel1.TabIndex = 0;
             // 
             // btnTimKiem
             // 
-            this.btnTimKiem.Location = new System.Drawing.Point(999, 31);
+            this.btnTimKiem.Location = new System.Drawing.Point(3, 3);
             this.btnTimKiem.Name = "btnTimKiem";
-            this.btnTimKiem.Size = new System.Drawing.Size(113, 40);
+            this.btnTimKiem.Size = new System.Drawing.Size(113, 37);
             this.btnTimKiem.TabIndex = 1;
             this.btnTimKiem.Text = "Tìm kiếm";
             this.btnTimKiem.UseVisualStyleBackColor = true;
@@ -220,7 +223,7 @@
             // 
             this.cbxTimTenSp.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
             this.cbxTimTenSp.FormattingEnabled = true;
-            this.cbxTimTenSp.Location = new System.Drawing.Point(513, 40);
+            this.cbxTimTenSp.Location = new System.Drawing.Point(513, 38);
             this.cbxTimTenSp.Name = "cbxTimTenSp";
             this.cbxTimTenSp.Size = new System.Drawing.Size(280, 26);
             this.cbxTimTenSp.TabIndex = 3;
@@ -264,7 +267,7 @@
             // 
             this.cbxLOT.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
             this.cbxLOT.FormattingEnabled = true;
-            this.cbxLOT.Location = new System.Drawing.Point(799, 40);
+            this.cbxLOT.Location = new System.Drawing.Point(799, 38);
             this.cbxLOT.Name = "cbxLOT";
             this.cbxLOT.Size = new System.Drawing.Size(194, 26);
             this.cbxLOT.TabIndex = 3;
@@ -319,7 +322,7 @@
             this.groupBox2.Location = new System.Drawing.Point(3, 3);
             this.groupBox2.Name = "groupBox2";
             this.groupBox2.Padding = new System.Windows.Forms.Padding(3, 10, 3, 3);
-            this.groupBox2.Size = new System.Drawing.Size(1528, 511);
+            this.groupBox2.Size = new System.Drawing.Size(1716, 511);
             this.groupBox2.TabIndex = 3;
             this.groupBox2.TabStop = false;
             this.groupBox2.Text = "DS nhập kho";
@@ -330,7 +333,7 @@
             this.dsNhapKho.Dock = System.Windows.Forms.DockStyle.Fill;
             this.dsNhapKho.Location = new System.Drawing.Point(3, 26);
             this.dsNhapKho.Name = "dsNhapKho";
-            this.dsNhapKho.Size = new System.Drawing.Size(1522, 482);
+            this.dsNhapKho.Size = new System.Drawing.Size(1710, 482);
             this.dsNhapKho.TabIndex = 0;
             // 
             // panel3
@@ -340,7 +343,7 @@
             this.panel3.Location = new System.Drawing.Point(3, 152);
             this.panel3.Name = "panel3";
             this.panel3.Padding = new System.Windows.Forms.Padding(3, 3, 3, 10);
-            this.panel3.Size = new System.Drawing.Size(1534, 524);
+            this.panel3.Size = new System.Drawing.Size(1722, 524);
             this.panel3.TabIndex = 1;
             // 
             // panel4
@@ -351,14 +354,14 @@
             this.panel4.Location = new System.Drawing.Point(3, 43);
             this.panel4.Name = "panel4";
             this.panel4.Padding = new System.Windows.Forms.Padding(3, 3, 3, 10);
-            this.panel4.Size = new System.Drawing.Size(1534, 109);
+            this.panel4.Size = new System.Drawing.Size(1722, 109);
             this.panel4.TabIndex = 3;
             // 
             // panel5
             // 
             this.panel5.Controls.Add(this.groupBox3);
             this.panel5.Dock = System.Windows.Forms.DockStyle.Right;
-            this.panel5.Location = new System.Drawing.Point(1129, 3);
+            this.panel5.Location = new System.Drawing.Point(1317, 3);
             this.panel5.Name = "panel5";
             this.panel5.Padding = new System.Windows.Forms.Padding(5, 0, 0, 0);
             this.panel5.Size = new System.Drawing.Size(402, 96);
@@ -404,11 +407,30 @@
             this.cbxXuatExcel.Text = "Xuất excel";
             this.cbxXuatExcel.UseVisualStyleBackColor = true;
             // 
+            // flowLayoutPanel1
+            // 
+            this.flowLayoutPanel1.Controls.Add(this.btnTimKiem);
+            this.flowLayoutPanel1.Controls.Add(this.btnTaoTonDau);
+            this.flowLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.flowLayoutPanel1.Location = new System.Drawing.Point(999, 31);
+            this.flowLayoutPanel1.Name = "flowLayoutPanel1";
+            this.flowLayoutPanel1.Size = new System.Drawing.Size(301, 40);
+            this.flowLayoutPanel1.TabIndex = 5;
+            // 
+            // btnTaoTonDau
+            // 
+            this.btnTaoTonDau.Location = new System.Drawing.Point(122, 3);
+            this.btnTaoTonDau.Name = "btnTaoTonDau";
+            this.btnTaoTonDau.Size = new System.Drawing.Size(113, 37);
+            this.btnTaoTonDau.TabIndex = 1;
+            this.btnTaoTonDau.Text = "Tạo tồn đầu";
+            this.btnTaoTonDau.UseVisualStyleBackColor = true;
+            // 
             // Frm_NhapKhoTP_TheoNgay
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(1540, 679);
+            this.ClientSize = new System.Drawing.Size(1728, 679);
             this.Controls.Add(this.panel3);
             this.Controls.Add(this.panel4);
             this.Controls.Add(this.panel1);
@@ -430,6 +452,7 @@
             this.groupBox3.ResumeLayout(false);
             this.tableLayoutPanel2.ResumeLayout(false);
             this.tableLayoutPanel2.PerformLayout();
+            this.flowLayoutPanel1.ResumeLayout(false);
             this.ResumeLayout(false);
 
         }
@@ -464,5 +487,7 @@
         private System.Windows.Forms.CheckBox cbxXuatExcel;
         private System.Windows.Forms.Label label3;
         private System.Windows.Forms.ComboBox cbxMay;
+        private System.Windows.Forms.FlowLayoutPanel flowLayoutPanel1;
+        private System.Windows.Forms.Button btnTaoTonDau;
     }
 }

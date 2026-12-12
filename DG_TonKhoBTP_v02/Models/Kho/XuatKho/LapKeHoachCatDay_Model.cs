@@ -61,6 +61,8 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
         public long? KeHoachCatNhom_ID { get; set; }
         public int ChieuDai { get; set; }
         public bool DaThucHien { get; set; }
+        public bool DaXuat { get; set; }
+        public bool LienKetHopLe { get; set; } = true;
 
         public LapKeHoachCatDay_ChiTietCat Clone()
         {
@@ -69,7 +71,7 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
                 Id = Id,
                 KeHoachCatNhom_ID = KeHoachCatNhom_ID,
                 ChieuDai = ChieuDai,
-                DaThucHien = DaThucHien
+                DaThucHien = DaThucHien, DaXuat = DaXuat, LienKetHopLe = LienKetHopLe
             };
         }
     }
@@ -140,6 +142,13 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
         /// <summary>Tổng số cuộn nguyên theo kế hoạch (không phải số còn lại).</summary>
         public int SoLuongCanLay { get; set; }
         public int SoLuongDaLay { get; set; }
+        public int SoLuongDaXuat { get; set; }
+        public bool TienDoHopLe { get; set; } = true;
+        public int SoKienYeuCau { get; set; }
+        public int SoKienDaThucHien { get; set; }
+        public int SoKienDaXuat { get; set; }
+        public string TienDoHienThi => !DaTonTaiTrongDB ? "" :
+            $"B3 {SoKienDaThucHien}/{SoKienYeuCau} · B4 {SoKienDaXuat}/{SoKienYeuCau} · Chờ {Math.Max(0, SoKienDaThucHien-SoKienDaXuat)}";
 
         /// <summary>
         /// Chỉ chứa phần chưa thực hiện có thể sửa trực tiếp ở cell Chiều dài cắt.
@@ -211,6 +220,14 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
     {
         public long? ExecutionRevision { get; set; }
         public bool TonTai { get; set; }
+        public int SoKienYeuCau { get; set; }
+        public int SoKienDaThucHien => Rows.Sum(r => r.SoKienDaThucHien);
+        public int SoKienDaXuat => Rows.Sum(r => r.SoKienDaXuat);
+        public bool HoanThanh => Header != null && Header.TrangThai == "ACTIVE" && SoKienYeuCau > 0 &&
+            Rows.All(r => r.TienDoHopLe) && Rows.Sum(r => r.SoKienYeuCau) == SoKienYeuCau &&
+            SoKienDaThucHien == SoKienYeuCau && SoKienDaXuat == SoKienYeuCau;
+        public string TienDoHienThi => $"B3 {SoKienDaThucHien}/{SoKienYeuCau} · B4 {SoKienDaXuat}/{SoKienYeuCau} · " +
+            (HoanThanh ? "Hoàn thành" : Header?.TrangThai == "HUY" ? "Đã hủy" : "Chưa hoàn thành");
         public LapKeHoachCatDay_KeHoachHeader Header { get; set; }
         public List<LapKeHoachCatDay_GridRow> Rows { get; set; } = new List<LapKeHoachCatDay_GridRow>();
     }

@@ -1,4 +1,4 @@
-using DG_TonKhoBTP_v02.Models;
+﻿using DG_TonKhoBTP_v02.Models;
 using DG_TonKhoBTP_v02.Models.Kho.XuatKho;
 using System;
 using System.Collections.Generic;
@@ -69,6 +69,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 var row = s.Rows.SingleOrDefault(x => x.Kind == "CUT" && x.Done && x.OperationToken.Length > 0 && x.OperationToken == edit.OperationToken);
                 if (row?.ReelId == null)
                     throw new ExecutionEditException(edit.OperationToken, "Lần cắt không còn trong phạm vi đang xem.", true);
+                RequireNotExported(conn, tx, row.Kind, row.HistoryId);
                 if (r.ReelEdits.Any(x => x.ReelId == row.ReelId) || s.Rows.Any(x => x.ReelId == row.ReelId &&
                     r.RowEdits.Any(e => e.Undo && e.OperationToken == x.OperationToken)))
                     throw new ExecutionEditException(row.RowKey, "Lưu điều chỉnh chiều dài riêng với hoàn tác hoặc sửa mốc tồn của cùng cuộn.");
@@ -77,10 +78,11 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             {
                 var row = s.Rows.SingleOrDefault(x => x.Done && x.OperationToken.Length > 0 && x.OperationToken == edit.OperationToken);
                 if (row == null) throw new ExecutionEditException(edit.OperationToken, "Không tìm thấy lần thực hiện trong phạm vi đang xem.", true);
+                RequireNotExported(conn, tx, row.Kind, row.HistoryId);
                 if (edit.Undo)
                 {
                     if (edit.Reason != "MISTAKE") throw new ExecutionEditException(row.RowKey,
-                        "Hoàn tác chỉ áp dụng khi ghi nhận nhầm và thực tế chưa lấy/chưa cắt.");
+                        "Lý do hoàn tác không hợp lệ.");
                     if (row.ReelId.HasValue && r.ReelEdits.Any(x => x.ReelId == row.ReelId.Value))
                         throw new ExecutionEditException(row.RowKey, "Chọn hoàn tác hoặc sửa mốc cuộn trong một lần lưu; không thực hiện cả hai.");
                 }
@@ -151,6 +153,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                     var context = UndoContext(conn, tx, s);
                     var undoPlan = ExecutionUndoPlanner.Build(request, context);
                     var cutPlan = PlanCutLengths(context, request.CutEdits, true);
+                    ValidateExportProtection(conn, tx, request, s, undoPlan, cutPlan);
                     ValidateCutReservations(conn, tx, cutPlan);
                     var effects = CaptureAffectedEntities(conn, tx, request, s, undoPlan, cutPlan);
                     Exec(conn, tx, @"INSERT INTO B2DieuChinhLanLuu

@@ -664,11 +664,27 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 }
             }
 
-            var quycachs = new Dictionary<long, List<(long Id, int Length, int Quantity, int Done)>>();
+            var quycachs = new Dictionary<long, List<(long Id, int Length, int Quantity, int Done, int Exported, bool Valid)>>();
             using (var cmd = new SQLiteCommand(@"
                 SELECT qc.id, qc.KeHoachHang_ID, qc.ChieuDai1Cuon, qc.SoLuongCuonCanLay,
                        COALESCE((SELECT SUM(ls.SoLuong) FROM LichSuLayCuon ls
-                           WHERE ls.QuyCachCuonChan_ID=qc.id),0) AS Done
+                           WHERE ls.QuyCachCuonChan_ID=qc.id),0) AS Done,
+                       COALESCE((SELECT SUM(ls.SoLuong) FROM LichSuLayCuon ls
+                           JOIN TTCuonDay cd ON cd.id=ls.TTCuonDay_ID
+                           JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
+                           JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID
+                           WHERE ls.QuyCachCuonChan_ID=qc.id AND ls.KeHoachHang_ID=kh.id
+                             AND tp.DanhSachSP_ID=kh.DanhSachMaSP_ID AND tp.NhapKho=1 AND tp.Temp=0
+                             AND cd.ChieuDai_1cuon=qc.ChieuDai1Cuon AND cd.SoDau IS NULL AND cd.SoCuoi IS NULL
+                             AND ls.SoLuong=1 AND ls.FlgXuatKho=1
+                             AND (SELECT COUNT(*) FROM B3QrSuDung q WHERE q.LichSuLayCuon_ID=ls.id)=1
+                             AND EXISTS (SELECT 1 FROM B3QrSuDung q WHERE q.LichSuLayCuon_ID=ls.id AND q.TrangThai='DA_LAY_NGUYEN')),0) AS Exported,
+                       NOT EXISTS (SELECT 1 FROM LichSuLayCuon ls WHERE ls.QuyCachCuonChan_ID=qc.id
+                           AND (ls.KeHoachHang_ID<>kh.id OR ls.SoLuong<=0 OR NOT EXISTS (
+                               SELECT 1 FROM TTCuonDay cd JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
+                               JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID WHERE cd.id=ls.TTCuonDay_ID
+                               AND tp.DanhSachSP_ID=kh.DanhSachMaSP_ID AND tp.NhapKho=1 AND tp.Temp=0
+                               AND cd.ChieuDai_1cuon=qc.ChieuDai1Cuon AND cd.SoDau IS NULL AND cd.SoCuoi IS NULL))) AS Valid
                 FROM KeHoachHangQuyCachCuonChan qc
                 JOIN KeHoachHang kh ON kh.id=qc.KeHoachHang_ID
                 WHERE kh.KeHoach_ID=@planId ORDER BY qc.ChieuDai1Cuon;", conn))
@@ -680,13 +696,14 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                     long hangId = Convert.ToInt64(rd["KeHoachHang_ID"], CultureInfo.InvariantCulture);
                     if (!quycachs.TryGetValue(hangId, out var set))
                     {
-                        set = new List<(long Id, int Length, int Quantity, int Done)>();
+                        set = new List<(long Id, int Length, int Quantity, int Done, int Exported, bool Valid)>();
                         quycachs.Add(hangId, set);
                     }
                     set.Add((Convert.ToInt64(rd["id"], CultureInfo.InvariantCulture),
                         Convert.ToInt32(rd["ChieuDai1Cuon"], CultureInfo.InvariantCulture),
                         Convert.ToInt32(rd["SoLuongCuonCanLay"], CultureInfo.InvariantCulture),
-                        Convert.ToInt32(rd["Done"], CultureInfo.InvariantCulture)));
+                        Convert.ToInt32(rd["Done"], CultureInfo.InvariantCulture),
+                        Convert.ToInt32(rd["Exported"], CultureInfo.InvariantCulture), Convert.ToInt32(rd["Valid"], CultureInfo.InvariantCulture)==1));
                 }
             }
 
@@ -705,7 +722,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 groups ??= new List<LapKeHoachCatDay_NhomCat>();
 
                 quycachs.TryGetValue(kh.Id, out var lengthSpecs);
-                foreach (var qc in lengthSpecs ?? new List<(long Id, int Length, int Quantity, int Done)>())
+                foreach (var qc in lengthSpecs ?? new List<(long Id, int Length, int Quantity, int Done, int Exported, bool Valid)>())
                 {
                     List<LapKeHoachCatDay_NhomCat> fullGroups = groups
                         .Where(x => !x.TonCuonLe_ID.HasValue && x.QuyCachCuonChan_ID == qc.Id)
@@ -732,7 +749,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                         QuyCachCuonChan_ID = qc.Id, TenSP = kh.Ten,
                         TonThucTe = ton.TonThucTe, DatTruoc = ton.DatTruoc,
                         ChieuDai1Cuon = qc.Length, ChieuDaiChuanKeHoach = qc.Length,
-                        SoLuongCanLay = qc.Quantity, SoLuongDaLay = qc.Done,
+                        SoLuongCanLay = qc.Quantity, SoLuongDaLay = qc.Done, SoLuongDaXuat = qc.Exported, TienDoHopLe = qc.Valid,
                         DaTonTaiTrongDB = true,
                         NhomCatDaLuu = fullGroups.Select(x=>x.Clone()).ToList(),
                         NhomCatNguonDaChuyenLe = convertedGroups.Select(x=>x.Clone()).ToList()
@@ -744,6 +761,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                     else if (fullGroups.Count > 1)
                         row.NhomCatPopup = fullGroups.Select(x=>x.Clone()).ToList();
                     GanTrangThaiCuonChan(row);
+                    GanTienDoXuat(row);
                     // Không cho chỉnh/xóa dòng chỉ còn lịch sử chuyển lẻ; sửa các đoạn
                     // chưa hoàn thành trên dòng TonCuonLe đang sở hữu nhóm đó.
                     if (qc.Quantity <= qc.Done && fullGroups.Count == 0
@@ -796,10 +814,15 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                     };
 
                     GanTrangThaiCuonLe(row);
+                    GanTienDoXuat(row);
                     result.Rows.Add(row);
                 }
             }
 
+            using (var count = new SQLiteCommand(@"SELECT
+                COALESCE((SELECT SUM(q.SoLuongCuonCanLay) FROM KeHoachHangQuyCachCuonChan q JOIN KeHoachHang h ON h.id=q.KeHoachHang_ID WHERE h.KeHoach_ID=@plan),0)
+                +(SELECT COUNT(*) FROM KeHoachCatChiTiet d JOIN KeHoachCatNhom g ON g.id=d.KeHoachCatNhom_ID JOIN KeHoachHang h ON h.id=g.KeHoachHang_ID WHERE h.KeHoach_ID=@plan)", conn))
+            { count.Parameters.AddWithValue("@plan", planId); result.SoKienYeuCau = Convert.ToInt32(count.ExecuteScalar(), CultureInfo.InvariantCulture); }
             return result;
         }
 
@@ -2319,11 +2342,18 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                        n.QuyCachCuonChan_ID,
                        d.id AS ChiTiet_ID,
                        d.ChieuDaiCanCat,
-                       CASE WHEN lc.id IS NULL THEN 0 ELSE 1 END AS DaThucHien
+                       CASE WHEN EXISTS(SELECT 1 FROM LichSuCat lc WHERE lc.KeHoachCatChiTiet_ID=d.id) THEN 1 ELSE 0 END AS DaThucHien,
+                       CASE WHEN (SELECT COUNT(*) FROM LichSuCat lc WHERE lc.KeHoachCatChiTiet_ID=d.id)=1
+                        AND EXISTS(SELECT 1 FROM LichSuCat lc JOIN TonCuonLe t ON t.id=lc.TonCuonLe_ID AND t.id=n.TonCuonLe_ID
+                          JOIN TTCuonDay cd ON cd.id=t.TTCuonDay_ID JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
+                          JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID AND tp.id=t.TTThanhPham_ID
+                          WHERE lc.KeHoachCatChiTiet_ID=d.id AND tp.DanhSachSP_ID=kh.DanhSachMaSP_ID
+                            AND tp.NhapKho=1 AND tp.Temp=0 AND lc.ChieuDaiCat>0 AND ABS(lc.SoDauCat-lc.SoCuoiCat)=lc.ChieuDaiCat)
+                       THEN 1 WHEN NOT EXISTS(SELECT 1 FROM LichSuCat lc WHERE lc.KeHoachCatChiTiet_ID=d.id) THEN 1 ELSE 0 END AS LienKetHopLe,
+                       CASE WHEN EXISTS(SELECT 1 FROM LichSuCat lc WHERE lc.KeHoachCatChiTiet_ID=d.id AND lc.FlgXuatKho=1) THEN 1 ELSE 0 END AS DaXuat
                 FROM KeHoachHang kh
                 JOIN KeHoachCatNhom n ON n.KeHoachHang_ID = kh.id
                 JOIN KeHoachCatChiTiet d ON d.KeHoachCatNhom_ID = n.id
-                LEFT JOIN LichSuCat lc ON lc.KeHoachCatChiTiet_ID = d.id
                 WHERE kh.KeHoach_ID = @planId
                 ORDER BY kh.id, n.id, d.id;";
 
@@ -2364,7 +2394,9 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                     Id = Convert.ToInt64(reader["ChiTiet_ID"], CultureInfo.InvariantCulture),
                     KeHoachCatNhom_ID = groupId,
                     ChieuDai = Convert.ToInt32(reader["ChieuDaiCanCat"], CultureInfo.InvariantCulture),
-                    DaThucHien = Convert.ToInt32(reader["DaThucHien"], CultureInfo.InvariantCulture) == 1
+                    DaThucHien = Convert.ToInt32(reader["DaThucHien"], CultureInfo.InvariantCulture) == 1,
+                    DaXuat = Convert.ToInt32(reader["DaXuat"], CultureInfo.InvariantCulture) == 1 && Convert.ToInt32(reader["LienKetHopLe"], CultureInfo.InvariantCulture) == 1,
+                    LienKetHopLe = Convert.ToInt32(reader["LienKetHopLe"], CultureInfo.InvariantCulture) == 1
                 });
             }
 
@@ -2446,6 +2478,22 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             }
 
             return map.Values.OrderBy(x => x.Id).ToList();
+        }
+
+        private static void GanTienDoXuat(LapKeHoachCatDay_GridRow row)
+        {
+            var details = row.NhomCatDaLuu.SelectMany(g => g.ChiTiet).ToList();
+            row.SoKienYeuCau = row.SoLuongCanLay + details.Count;
+            row.SoKienDaThucHien = row.SoLuongDaLay + details.Count(d => d.DaThucHien);
+            row.SoKienDaXuat = row.SoLuongDaXuat + details.Count(d => d.DaXuat);
+            row.TienDoHopLe = row.TienDoHopLe && row.SoLuongDaLay >= 0 && row.SoLuongDaLay <= row.SoLuongCanLay &&
+                row.SoLuongDaXuat <= row.SoLuongDaLay && details.All(d => d.LienKetHopLe);
+            // Keep CanEdit/CanDelete from the B3 rules; B4 changes progress display only.
+            if (!row.TienDoHopLe) row.TrangThai = "Dữ liệu tiến độ không hợp lệ";
+            else if (row.SoKienYeuCau == 0 && row.NhomCatNguonDaChuyenLe.Count > 0) row.TrangThai = "Theo dõi cuộn lẻ";
+            else if (row.SoKienYeuCau > 0 && row.SoKienDaXuat == row.SoKienYeuCau && row.SoKienDaThucHien == row.SoKienYeuCau)
+                row.TrangThai = LapKeHoachCatDay_TrangThai.HoanThanh;
+            else if (row.SoKienDaThucHien > 0) row.TrangThai = LapKeHoachCatDay_TrangThai.DangThucHien;
         }
 
         private static void GanTrangThaiCuonChan(LapKeHoachCatDay_GridRow row)

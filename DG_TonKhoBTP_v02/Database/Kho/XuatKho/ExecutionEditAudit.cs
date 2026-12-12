@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SQLite;
@@ -70,9 +70,22 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
     internal static class ExecutionEditAudit
     {
         internal static string Json(object value) => new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 }.Serialize(value);
-        internal static Dictionary<string, object> Parse(string value) =>
-            new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 }.Deserialize<Dictionary<string, object>>(value);
+        internal static Dictionary<string, object> Parse(string value)
+        {
+            var parsed = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 }.Deserialize<Dictionary<string, object>>(value);
+            NormalizeHistory(parsed); return parsed;
+        }
+        // Laravel may have serialized SELECT * after B4 migration. B4 state is not part of B3 audit comparison.
+        private static void NormalizeHistory(Dictionary<string, object> value)
+        {
+            if (value == null) return;
+            if (value.ContainsKey("KeHoachCatChiTiet_ID") || (value.ContainsKey("KeHoachHang_ID") && value.ContainsKey("SoLuong")))
+                foreach (var key in new[] { "FlgXuatKho", "NguoiXacNhanXuat", "ThoiGianXuatKho", "GhiChuXuatKho" }) value.Remove(key);
+            foreach (var nested in value.Values.OfType<Dictionary<string, object>>().ToList()) NormalizeHistory(nested);
+        }
         internal static Dictionary<string, object> Row(DataRow row) => row.Table.Columns.Cast<DataColumn>()
+            .Where(x => x.ColumnName != "FlgXuatKho" && x.ColumnName != "NguoiXacNhanXuat" &&
+                x.ColumnName != "ThoiGianXuatKho" && x.ColumnName != "GhiChuXuatKho")
             .ToDictionary(x => x.ColumnName, x => row[x] == DBNull.Value ? null! : row[x]);
         internal static Dictionary<string, object>? Object(Dictionary<string, object> value, string key) =>
             value.TryGetValue(key, out object nested) ? nested as Dictionary<string, object> : null;

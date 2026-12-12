@@ -110,7 +110,7 @@ namespace DG_TonKhoBTP_v02.UI
             CancelTonKhoRequest();
             if (_tonKhoSelection != null)
                 await ReloadTonKhoAsync();
-            // Nếu chưa chọn, tìm kiếm tiếp sẽ dùng giá trị checkbox mới.
+            else if (_showingInventory) await TonKho_Excel(false);
         }
 
         private async Task ReloadTonKhoAsync()
@@ -186,9 +186,11 @@ namespace DG_TonKhoBTP_v02.UI
                 ("Loai_ExcelMoi", "Loại", 95, false),
                 ("SoCuon_ExcelMoi", "Số cuộn", 85, true),
                 ("ChieuDai1Cuon_ExcelMoi", "Chiều dài 1C", 150, true),
-                ("TonThucTe_ExcelMoi", "Tồn thực tế", 125, true),
-                ("DatTruoc_ExcelMoi", "Đặt trước", 125, true),
-                ("KhaDung_ExcelMoi", "Tồn khả dụng", 125, true),
+                ("TonThucTe_ExcelMoi", "Tồn nguồn (m)", 125, true),
+                ("LuuKho_ExcelMoi", "Lưu kho (m)", 125, true),
+                ("TongTon_ExcelMoi", "Tổng tồn (m)", 125, true),
+                ("DatTruoc_ExcelMoi", "Đặt trước (m)", 125, true),
+                ("KhaDung_ExcelMoi", "Tồn khả dụng (m)", 125, true),
                 ("SoDau_ExcelMoi", "Số đầu", 90, true),
                 ("SoCuoi_ExcelMoi", "Số cuối", 90, true)
             };
@@ -210,22 +212,18 @@ namespace DG_TonKhoBTP_v02.UI
             foreach (var (item, nguon) in rows)
             {
                 bool cuonChan = item.Loai == "Cuộn";
-                decimal datTruoc = item.ChieuDaiTonDatTruoc;
-                if (cuonChan)
-                    datTruoc = nguon is BCTonKho_DongTon timKiem
-                        ? timKiem.DatCho
-                        : item.ChieuDaiMoiCuon > 0 ? datTruoc / item.ChieuDaiMoiCuon : 0;
-
                 int index = grvShowBaoCao.Rows.Add(item.TenSanPham, item.MaSanPham, item.DonVi,
                     item.LotHienThiBang, cuonChan ? "Cuộn chẵn" : "Cuộn lẻ", item.SoCuon,
                     item.ThieuChieuDaiHienTai ? (long?)null : item.ChieuDaiMoiCuon,
                     item.ThieuChieuDaiHienTai ? (decimal?)null : item.ChieuDaiTonThucTe,
-                    datTruoc,
+                    item.ChieuDaiLuuKho,
+                    item.ThieuChieuDaiHienTai ? (decimal?)null : item.ChieuDaiTongTon,
+                    item.ChieuDaiTonDatTruoc,
                     item.ThieuChieuDaiHienTai ? (decimal?)null : item.ChieuDaiTonKhaDung,
                     item.SoDau, item.SoCuoi);
                 var gridRow = grvShowBaoCao.Rows[index];
                 gridRow.Tag = nguon;
-                gridRow.Cells["DatTruoc_ExcelMoi"].Style.Format = dinhDangSo + (cuonChan ? "' cuộn'" : "' m'");
+
                 if (item.LaBatThuong)
                 {
                     var danger = System.Drawing.Color.FromArgb(177, 48, 59);
@@ -668,9 +666,10 @@ namespace DG_TonKhoBTP_v02.UI
                 _tonKhoSearchHelper?.Reset(notifyCleared: false);
                 version = _tonKhoVersion;
 
+                bool gomHetTon = cbxKieuTon.Checked;
                 var ds = await WaitingHelper.RunWithWaiting(
                     () => Task.Run(() =>
-                        BC_TonKho_DB.LayTonKhoExcelMoi(kemChiTiet: !flgExcel)
+                        BC_TonKho_DB.LayTonKhoExcelTheoLoc(kemChiTiet: !flgExcel, gomHetTon: gomHetTon)
                     ),
                     "ĐANG TÍNH TOÁN DỮ LIỆU TỒN KHO..."
                 );
@@ -699,9 +698,11 @@ namespace DG_TonKhoBTP_v02.UI
                     bang.Columns.Add("Loại", typeof(string));
                     bang.Columns.Add("Số cuộn", typeof(long));
                     bang.Columns.Add("Chiều dài 1 C", typeof(long));
-                    bang.Columns.Add("Tồn kho", typeof(decimal));
-                    bang.Columns.Add("Đặt trước", typeof(decimal));
-                    bang.Columns.Add("Tồn khả dụng", typeof(decimal));
+                    bang.Columns.Add("Tồn nguồn (m)", typeof(decimal));
+                    bang.Columns.Add("Lưu kho (m)", typeof(decimal));
+                    bang.Columns.Add("Tổng tồn (m)", typeof(decimal));
+                    bang.Columns.Add("Đặt trước (m)", typeof(decimal));
+                    bang.Columns.Add("Tồn khả dụng (m)", typeof(decimal));
                     bang.Columns.Add("Số đầu", typeof(long));
                     bang.Columns.Add("Số cuối", typeof(long));
 
@@ -709,9 +710,12 @@ namespace DG_TonKhoBTP_v02.UI
                     // Theo phương án 8B: Excel chỉ xuất các cột dữ liệu, KHÔNG có cột button.
                     foreach (var item in ds)
                         bang.Rows.Add(item.TenSanPham, item.MaSanPham, item.DonVi,
-                            item.MaBinLot, item.Loai, item.SoCuon, item.ChieuDaiMoiCuon,
-                            item.ChieuDaiTonThucTe, item.ChieuDaiTonDatTruoc,
-                            item.ChieuDaiTonKhaDung,
+                            item.LotHienThiBang, item.Loai == "Cuộn" ? "Cuộn chẵn" : "Cuộn lẻ", item.SoCuon,
+                            item.ThieuChieuDaiHienTai ? DBNull.Value : (object)item.ChieuDaiMoiCuon,
+                            item.ThieuChieuDaiHienTai ? DBNull.Value : (object)item.ChieuDaiTonThucTe,
+                            item.ChieuDaiLuuKho, item.ThieuChieuDaiHienTai ? DBNull.Value : (object)item.ChieuDaiTongTon,
+                            item.ChieuDaiTonDatTruoc,
+                            item.ThieuChieuDaiHienTai ? DBNull.Value : (object)item.ChieuDaiTonKhaDung,
                             item.SoDau.HasValue ? (object)item.SoDau.Value : DBNull.Value,
                             item.SoCuoi.HasValue ? (object)item.SoCuoi.Value : DBNull.Value);
 

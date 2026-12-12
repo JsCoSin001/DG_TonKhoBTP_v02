@@ -38,7 +38,7 @@ try {
         $direction.SelectedValue=1
         Assert-EE ($impact.Text -eq '') 'Returning to the original direction clears the warning before editing'
         $grid.CurrentCell=$grid.Rows[1].Cells[0]
-        Assert-EE $length.ReadOnly 'The later cut waits for the earlier length correction'
+        Assert-EE (-not $length.ReadOnly) 'Q08: later cut is editable despite earlier length mismatch'
         $grid.CurrentCell=$grid.Rows[0].Cells[0]
         $length.Text='140'
         Assert-EE ($start.Text -eq '0' -and $end.Text -eq '360') 'Editing the first cut keeps the start'
@@ -67,9 +67,9 @@ try {
     } finally { $form.Dispose() }
     $request=New-EERequest $snapshot
     $edit=New-EEObject 'CutLengthEdit'
-    $edit.OperationToken=$first; $edit.Length=130; $edit.Direction=1; $edit.Note='Correct against plan'
+    $edit.OperationToken=$first; $edit.Length=0; $edit.Direction=1; $edit.Note='Invalid zero length'
     $request.CutEdits.Add($edit)
-    Assert-EE (-not (Invoke-EE 'Save' @($request)).Success) 'Length must match the plan'
+    Assert-EE (-not (Invoke-EE 'Save' @($request)).Success) 'Zero length must be rejected'
     Assert-EE ((Get-EEScalar 'SELECT SoCuoi FROM TonCuonLe WHERE id=70') -eq 250) 'Rejected length leaves stock intact'
 
     $edit.Length=140
@@ -137,7 +137,7 @@ try {
     $edit=New-EEObject 'CutLengthEdit'
     $edit.OperationToken=$first; $edit.Length=140; $edit.Direction=1; $edit.ReverseAfter=$true
     $request.CutEdits.Add($edit)
-    Assert-EE (-not (Invoke-EE 'Preview' @($request)).Valid) 'A later mismatch in the same plan needs correction before the batch can save'
+    Assert-EE ((Invoke-EE 'Preview' @($request)).Valid) 'Q08: later mismatch alone does not prevent saving'
     Invoke-EESql 'UPDATE KeHoachCatChiTiet SET ChieuDaiCanCat=100 WHERE id=61'
     $request=New-EERequest (Invoke-EE 'Load' @($query))
     $request.CutEdits.Add($edit)

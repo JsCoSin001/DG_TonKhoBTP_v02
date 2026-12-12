@@ -11,6 +11,7 @@ $assembly = [Reflection.Assembly]::LoadFrom((Join-Path $bin 'DG_TonKhoBTP_v02.ex
 $null = [Reflection.Assembly]::LoadFrom((Join-Path $bin 'System.Data.SQLite.dll'))
 $db = $assembly.GetType('DG_TonKhoBTP_v02.Database.Kho.TonKho.BC_TonKho_DB', $true)
 $schema = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'fixtures/execution-edit/base-schema.sql'))
+$b4 = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "../database/Migration_B4_20261208.sql"))
 $seed = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'UC_BCTonKho.Acceptance.seed.sql'))
 
 function Assert-Equal($Actual, $Expected, [string]$Label) {
@@ -35,6 +36,7 @@ function Test-Fixture([string]$Name, [scriptblock]$Run) {
         [DG_TonKhoBTP_v02.Database.DB_Base]::SetDatabasePath($path)
         Invoke-FixtureSql "$schema
 ALTER TABLE DanhSachMaSP ADD COLUMN Ten_KhongDau TEXT;
+$b4
 $seed"
         & $Run
         Write-Output "PASS $Name"

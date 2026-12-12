@@ -1,4 +1,4 @@
-using DG_TonKhoBTP_v02.Models.Kho.XuatKho;
+﻿using DG_TonKhoBTP_v02.Models.Kho.XuatKho;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -67,6 +67,8 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                     int count = checked((int)N(r, "SoLuong")); taken = checked(taken + count);
                     s.Rows.Add(new ExecutionDetailRow { RowKey = "TAKE:" + N(r, "id"), Kind = "TAKE", Done = true,
                         OperationToken = T(r, "MaThaoTac"), HistoryId = N(r, "id"), Quantity = count,
+                        ExportFlag = checked((int)N(r, "FlgXuatKho")), ExportedBy = T(r, "NguoiXacNhanXuat"),
+                        ExportedAt = T(r, "ThoiGianXuatKho"), ExportNote = T(r, "GhiChuXuatKho"),
                         Length = checked((int)N(qc.Rows[0], "ChieuDai1Cuon")), PerformerUsername = T(r, "NguoiThucHien"),
                         PerformedAt = T(r, "ThoiGianThucHien"), RawQr = T(r, "RawQr"), SourceId = N(r, "TTCuonDay_ID"), SourceLabel = T(r, "SourceLabel") });
                 }
@@ -110,6 +112,8 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                     DetailId = N(r, "DetailId"), GroupId = N(r, "GroupId"), ReelId = reel, HistoryId = done ? N(r, "id") : 0,
                     OperationToken = T(r, "MaThaoTac"), Quantity = 1, Length = checked((int)N(r, "ChieuDaiCanCat")),
                     ActualCutLength = done ? checked((int)N(r, "ChieuDaiCat")) : (int?)null,
+                    ExportFlag = done ? checked((int)N(r, "FlgXuatKho")) : (int?)null,
+                    ExportedBy = T(r, "NguoiXacNhanXuat"), ExportedAt = T(r, "ThoiGianXuatKho"), ExportNote = T(r, "GhiChuXuatKho"),
                     CutSequence = N(r, "ThuTu"), CutDirection = checked((int)N(r, "HeSoChieu")),
                     PerformerUsername = T(r, "NguoiThucHien"), PerformedAt = T(r, "ThoiGianThucHien"),
                     RawQr = done ? T(r, "MaQuetThucTe") : T(r, "MaCuon"), SourceKind = done ? T(r, "LoaiNguon") : reel.HasValue ? "CUON_LE" : "CUON_CHAN",

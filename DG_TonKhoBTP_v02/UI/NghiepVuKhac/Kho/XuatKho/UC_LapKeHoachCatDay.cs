@@ -36,6 +36,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
         private const string COL_TRANG_THAI = "colTrangThai";
         private const string COL_CHI_TIET = "colChiTiet";
         private const string COL_XOA = "colXoa";
+        private const string COL_IN_TEM = "colInTem";
 
         private static readonly Color MauXoa = Color.FromArgb(220, 53, 69);
         private static readonly Color MauDisabled = Color.FromArgb(200, 200, 200);
@@ -275,8 +276,8 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             grvKetQuaTimKiem.Columns.Add(new DataGridViewTextBoxColumn
             {
                 Name = COL_TRANG_THAI,
-                HeaderText = "Trạng thái",
-                Width = 120,
+                HeaderText = "Trạng thái / tiến độ",
+                Width = 235,
                 ReadOnly = true
             });
 
@@ -290,6 +291,11 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 FlatStyle = FlatStyle.Flat
             });
 
+            grvKetQuaTimKiem.Columns.Add(new DataGridViewButtonColumn
+            {
+                Name = COL_IN_TEM, HeaderText = "In tem", Width = 90,
+                UseColumnTextForButtonValue = false, FlatStyle = FlatStyle.Flat
+            });
             // Nút xóa
             grvKetQuaTimKiem.Columns.Add(new DataGridViewButtonColumn
             {
@@ -343,7 +349,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
 
         private static bool LaCotNutThaoTac(string cot)
         {
-            return cot == COL_CAT_LE || cot == COL_CHI_TIET || cot == COL_XOA;
+            return cot == COL_CAT_LE || cot == COL_CHI_TIET || cot == COL_XOA || cot == COL_IN_TEM;
         }
 
         // Chỉ làm mới ô cũ và ô mới khi con trỏ chuyển trạng thái hover.
@@ -565,6 +571,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 {
                     _editMode = false;
                     _keHoachId = null;
+                    groupBox3.Text = "Danh sách tìm kiếm";
                     cbxNguoiNhan.Text = string.Empty;
                     tbGhiChu.Clear();
                     GhiNhanBanGoc();
@@ -573,6 +580,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
 
                 _editMode = true;
                 _keHoachId = context.Header.Id;
+                groupBox3.Text = "Danh sách tìm kiếm · " + context.TienDoHienThi;
                 tbLenhXuatHang.Text = context.Header.MaKeHoach;
                 cbxNguoiNhan.Text = context.Header.NguoiNhan;
                 cbxNguoiCat.Text = context.Header.NguoiCat;
@@ -758,9 +766,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             row.Cells[COL_SO_CUOI].Value = model.SoCuoi.HasValue ? (object)model.SoCuoi.Value : string.Empty;
             row.Cells[COL_SO_LUONG_LAY].Value = model.SoLuongCanLay > 0 ? (object)model.SoLuongCanLay : string.Empty;
             row.Cells[COL_CD_CAT].Value = model.ChuoiChieuDaiCat;
-            row.Cells[COL_TRANG_THAI].Value = model.CanhBaoHetTon
-                ? model.TrangThai + " | Hết tồn"
-                : model.TrangThai;
+            row.Cells[COL_TRANG_THAI].Value = model.TrangThai + (model.DaTonTaiTrongDB ? "\n" + model.TienDoHienThi : "") + (model.CanhBaoHetTon ? " | Hết tồn" : "");
             row.Cells[COL_TRANG_THAI].ToolTipText = model.CanhBaoHetTon
                 ? "Tiến độ: " + model.TrangThai + ". Cảnh báo: Hết tồn kho."
                 : model.TrangThai;
@@ -768,6 +774,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             row.Cells[COL_CHI_TIET].Value = model.DaTonTaiTrongDB ? "Chi tiết" : "—";
             row.Cells[COL_CAT_LE].Value = TaoNhanNutCatLe(model);
             row.Cells[COL_XOA].Value = "Xóa";
+            row.Cells[COL_IN_TEM].Value = "In tem";
         }
 
         private void ApDungTrangThaiDong( DataGridViewRow row, LapKeHoachCatDay_GridRow model)
@@ -805,6 +812,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 model.DaTonTaiTrongDB && _keHoachId.HasValue && model.KeHoachHang_ID.HasValue,
                 Color.FromArgb(45, 107, 180), Color.White);
 
+            StyleButtonCell(row.Cells[COL_IN_TEM], true, Color.FromArgb(45, 107, 180), Color.White);
             // 4. Nút Xóa
             bool deleteEnabled = !model.DaTonTaiTrongDB ||
                 (model.CanEdit && model.CanDelete);
@@ -1233,6 +1241,10 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             {
                 await MoChiTietThucHienAsync(model);
             }
+            else if (col == COL_IN_TEM)
+            {
+                await MoDanhSachInTemAsync(model);
+            }
             else if (col == COL_CAT_LE)
             {
                 MoPopupCatLe(gridRow, model);
@@ -1241,6 +1253,57 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             {
                 XoaDongTrenGiaoDien(model);
             }
+        }
+
+        private bool _dangInTem;
+        private async Task MoDanhSachInTemAsync(LapKeHoachCatDay_GridRow model)
+        {
+            if (_dangInTem || _loadingPlan || _dangLuu) return;
+            _dangInTem=true;
+            try
+            {
+                long? planId=_keHoachId;
+                var list=await Task.Run(()=>ExecutionEdit_DB.ReadPrintItems(planId,model));
+                if (list.Warnings.Count>0)
+                    MessageBox.Show(this,string.Join(Environment.NewLine,list.Warnings.Take(12)) + (list.Warnings.Count>12?"\nCòn "+(list.Warnings.Count-12)+" cảnh báo.":""),"Tem không đủ điều kiện",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                if(list.Items.Count==0){MessageBox.Show(this,"Không có tem đủ điều kiện in.");return;}
+                var menu=new ContextMenuStrip(); bool allowClose=false;
+                var selected=new List<(ToolStripMenuItem Item, ExecutionPrintItem Data)>();
+                var reason=new ToolStripTextBox { ToolTipText="Lý do in lại kiện đã xuất (không lưu DB)" };
+                menu.Items.Add(new ToolStripLabel("Lý do in lại kiện đã xuất (nếu có)")); menu.Items.Add(reason);
+                async Task PrintAsync(bool all)
+                {
+                    var items=selected.Where(x=>all || x.Item.Checked).Select(x=>x.Data).ToList();
+                    if(items.Count==0){MessageBox.Show(this,"Chọn ít nhất một tem.");return;}
+                    if(items.Any(x=>x.Exported) && string.IsNullOrWhiteSpace(reason.Text)){MessageBox.Show(this,"Nhập lý do in lại kiện đã xuất.");return;}
+                    string text="In "+items.Count+" tem từ dữ liệu đã lưu?"+(items.Any(x=>x.Exported)?"\nCó tem đã xuất kho. Lý do: "+reason.Text:"");
+                    if(MessageBox.Show(this,text,"Xác nhận in",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+                    allowClose=true; menu.Close(); _dangInTem=true;
+                    int printed=0;
+                    try
+                    {
+                        var fresh=await Task.Run(()=>ExecutionEdit_DB.ReadPrintItems(planId,model));
+                        if(items.Any(i=>!fresh.Items.Any(f=>f.Key==i.Key && f.Fingerprint==i.Fingerprint)))
+                            throw new InvalidOperationException("Dữ liệu tem đã thay đổi. Tra lại trước khi in.");
+                        foreach(var i in items){DG_TonKhoBTP_v02.Printer.PrintHelper.PrintLabel(i.Label);printed++;}
+                        MessageBox.Show(this,"Đã gửi "+printed+" tem đến máy in.");
+                    }
+                    catch(Exception ex){MessageBox.Show(this,"Đã gửi "+printed+" tem; không tự in lại. "+ex.Message);}
+                    finally{_dangInTem=false;menu.Dispose();}
+                }
+                menu.Items.Add("In đã chọn",null,async (o,e)=>await PrintAsync(false));
+                menu.Items.Add("In tất cả",null,async (o,e)=>await PrintAsync(true));
+                menu.Items.Add(new ToolStripSeparator());
+                foreach(var i in list.Items)
+                {
+                    var item=new ToolStripMenuItem(i.Caption){CheckOnClick=true}; selected.Add((item,i));menu.Items.Add(item);
+                }
+                menu.Closing+=(o,e)=>{if(!allowClose && e.CloseReason==ToolStripDropDownCloseReason.ItemClicked)e.Cancel=true;};
+                menu.Closed+=(o,e)=>{if(!allowClose)menu.Dispose();};
+                menu.Show(Cursor.Position);
+            }
+            catch(Exception ex){MessageBox.Show(this,"Không đọc được danh sách tem: "+ex.Message);}
+            finally{_dangInTem=false;}
         }
 
         private async Task MoChiTietThucHienAsync(LapKeHoachCatDay_GridRow model)
@@ -1329,9 +1392,9 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
 
         private static string ExecutionFacts(LapKeHoachCatDay_GridRow row)
         {
-            return row.TonThucTe + ":" + row.DatTruoc + ":" + row.SoLuongDaLay + ":" +
+            return row.TonThucTe + ":" + row.DatTruoc + ":" + row.SoLuongDaLay + ":" + row.SoLuongDaXuat + ":" +
                 string.Join("|", row.NhomCatDaLuu.Concat(row.NhomCatNguonDaChuyenLe).Select(g =>
-                    g.Id + ":" + g.TonCuonLe_ID + ":" + string.Join(",", g.ChiTiet.Select(d => d.Id + ":" + d.ChieuDai + ":" + d.DaThucHien))));
+                    g.Id + ":" + g.TonCuonLe_ID + ":" + string.Join(",", g.ChiTiet.Select(d => d.Id + ":" + d.ChieuDai + ":" + d.DaThucHien + ":" + d.DaXuat))));
         }
 
         internal void RefreshExecutionFactsPreservingDraft(ExecutionEditResult result)
@@ -1340,6 +1403,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             var context = LapKeHoachCatDay_DB.LayKeHoachTheoMaVoiPhienBan(_maKeHoachDaNap);
             if (!context.TonTai || context.Header.Id != _keHoachId.Value)
                 throw new InvalidOperationException("Kế hoạch đã thay đổi. Bản nháp được giữ để đối chiếu.");
+            groupBox3.Text = "Danh sách tìm kiếm · " + context.TienDoHienThi;
             bool active = context.Header.TrangThai == "ACTIVE";
             var freshRows = context.Rows.ToDictionary(x => x.RowKey, StringComparer.OrdinalIgnoreCase);
             foreach (var fresh in context.Rows)
@@ -1693,6 +1757,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
         {
             _editMode = false;
             _keHoachId = null;
+                    groupBox3.Text = "Danh sách tìm kiếm";
             CapNhatTrangThaiNutCapNhat();
             _maKeHoachDaNap = string.Empty;
             _rows.Clear();

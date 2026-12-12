@@ -1,4 +1,4 @@
-using DG_TonKhoBTP_v02.Database.Kho.XuatKho;
+﻿using DG_TonKhoBTP_v02.Database.Kho.XuatKho;
 using DG_TonKhoBTP_v02.Models.Kho.XuatKho;
 using System.Collections.Generic;
 using System.Globalization;
@@ -54,16 +54,6 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 Direction = input.Direction, ReverseAfter = input.ReverseAfter, Note = rtbLyDoSua.Text };
         }
 
-        private bool EarlierCutNeedsCorrection(ExecutionDetailRow row)
-        {
-            var context = _snapshot.CutContext!;
-            return context.Operations.Where(x => x.Kind == "CUT" && x.ReelId == row.ReelId && x.Sequence < row.CutSequence)
-                .Any(x => context.LiveCuts.TryGetValue(x.HistoryId, out var history) &&
-                    ExecutionEditAudit.Number(history, "ChieuDaiCat") != context.PlannedCutLengths[x.HistoryId] &&
-                    (!_cutInputs.TryGetValue(x.Token, out var input) || !ParseLength(input.Text, out int length) ||
-                    length != context.PlannedCutLengths[x.HistoryId]));
-        }
-
         private CutMarkers? MarkersBeforeCut(ExecutionDetailRow row)
         {
             var earlier = ChangedCuts().Where(x => x.ReelId == row.ReelId && x.CutSequence < row.CutSequence)
@@ -95,8 +85,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             cbxChieu.SelectedValue = input?.ReverseAfter == true ? -direction : direction;
             textBox2.Text = input?.Text ?? row.ActualCutLength?.ToString(CultureInfo.InvariantCulture) ?? "—";
 
-            bool editable = !_saving && _snapshot.EditingEnabled && !undoing && before.HasValue && before.Value.Length > 0 &&
-                !EarlierCutNeedsCorrection(row);
+            bool editable = !_saving && _snapshot.EditingEnabled && row.ExportFlag == 0 && !undoing && before.HasValue && before.Value.Length > 0;
             tbxSoCuoi_Sua.Enabled = true;
             cbxChieu.Enabled = editable && validLength;
             bool reversed = input?.ReverseAfter == true;

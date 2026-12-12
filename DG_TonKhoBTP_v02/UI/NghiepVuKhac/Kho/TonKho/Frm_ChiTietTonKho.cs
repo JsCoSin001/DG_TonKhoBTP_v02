@@ -84,13 +84,15 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.TonKho
             tbxSoCuoi.Text = laCuonChan ? string.Empty : SoNullable(dong.SoCuoi);
 
             label7.Text = laCuonChan ? "Chiều dài 1 cuộn (" + donVi + ")" : "Chiều dài còn (" + donVi + ")";
-            label8.Text = "Tồn thực tế (" + donVi + ")";
+            label8.Text = "Tồn nguồn (" + donVi + ")";
+            groupBox1.Text = "Tồn kho — Lưu: " + So(dong.ChieuDaiLuuKho) + " m; Tổng: " +
+                (dong.ThieuChieuDaiHienTai ? "—" : So(dong.ChieuDaiTongTon) + " m");
             label9.Text = "Đặt trước (" + donVi + ")";
             label10.Text = "Tồn khả dụng (" + donVi + ")";
 
             if (dong.LaBatThuong)
             {
-                groupBox1.Text = "Thông tin tồn kho (CÓ CẢNH BÁO)";
+                groupBox1.Text += " (CÓ CẢNH BÁO)";
                 _canhBaoToolTip.SetToolTip(groupBox1, dong.CanhBao);
                 foreach (var box in new[] { tbxTonThucTe, tbxDatTruoc, tbxTonKhaDung })
                     _canhBaoToolTip.SetToolTip(box, dong.CanhBao);
@@ -105,9 +107,9 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.TonKho
         private void NapCuonChan(BCTonKho_ExcelDong dong)
         {
             groupBox2.Text = "Chi tiết LOT góp tồn và đặt trước FIFO (dự kiến)";
-            TaoCot(4, true,
-                ("LOT", 270), ("Số cuộn còn", 160),
-                ("Chiều dài 1 cuộn", 200), ("Đặt trước", 460));
+            TaoCot(10, false,
+                ("LOT / Nghiệp vụ", 270), ("Số cuộn", 110), ("Chiều dài 1 cuộn", 140), ("Đặt trước", 160),
+                ("Kế hoạch", 140), ("Người lấy", 130), ("Trạng thái xuất", 130), ("Người xuất", 130), ("Thời gian xuất", 180), ("Ghi chú xuất", 180));
 
             // FIFO theo nguồn nhập; chỉ sau đó mới gộp các nguồn của cùng một LOT.
             var sources = dong.ChiTiet!.Nguon
@@ -134,6 +136,10 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.TonKho
                     daDatTruoc > 0 ? "Dự kiến: " + SoCuon(daDatTruoc) + " cuộn" : string.Empty);
             }
 
+            foreach (var lan in dong.ChiTiet!.LichSuLayCuon)
+                dgvChiTiet.Rows.Add(lan.MaBin + " / Lấy nguyên", So(lan.SoLuong), SoNullable(lan.ChieuDaiMoiCuon), "",
+                    lan.MaKeHoach, lan.NguoiThucHien, lan.FlgXuatKho ? "Đã xuất" : "Chưa xuất", lan.NguoiXacNhanXuat,
+                    DinhDangThoiGian(lan.ThoiGianXuatKho), lan.GhiChuXuatKho);
             if (choPhanBo > 0)
             {
                 groupBox2.Text = "Chi tiết LOT (CẢNH BÁO: số cuộn dự kiến vượt nguồn tồn)";
@@ -141,7 +147,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.TonKho
                     "Chưa phân bổ FIFO: " + SoCuon(choPhanBo) + " cuộn. " +
                     "Nhu cầu vượt nguồn tồn hoặc thiếu bản ghi nguồn. Không tự phân bổ vào LOT cuối.");
             }
-            else if (sources.Count == 0)
+            else if (sources.Count == 0 && dong.ChiTiet!.LichSuLayCuon.Count == 0)
             {
                 groupBox2.Text = "Chi tiết LOT (không có nguồn đang góp tồn)";
             }
@@ -150,11 +156,12 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.TonKho
         private void NapCuonLe(BCTonKho_ExcelDong dong)
         {
             groupBox2.Text = "Chi tiết lịch sử cắt và đặt trước";
-            TaoCot(9, false,
+            TaoCot(14, false,
                 ("LOT / Mã cuộn", 205), ("CD trước cắt", 130),
                 ("Trước cắt", 145), ("Chiều dài cắt", 120),
                 ("Đoạn đã cắt", 160), ("Sau cắt", 145),
-                ("Thời gian cắt", 175), ("Người cắt", 125), ("Đặt trước", 320));
+                ("Thời gian cắt", 175), ("Người cắt", 125), ("Đặt trước", 320),
+                ("Kế hoạch", 140), ("Trạng thái xuất", 130), ("Người xuất", 130), ("Thời gian xuất", 180), ("Ghi chú xuất", 180));
 
             // Đặt trước: từng đoạn chưa có lịch sử cắt; phân cách bằng dấu ';'.
             // Đây là nhu cầu HIỆN TẠI, không lặp lại ở mọi lần cắt trong quá khứ.
@@ -194,7 +201,8 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.TonKho
                     Moc(lan.SoDauTruoc, lan.SoCuoiTruoc), SoNullable(lan.ChieuDaiCat),
                     Moc(lan.SoDauCat, lan.SoCuoiCat), Moc(lan.SoDauSau, lan.SoCuoiSau),
                     DinhDangThoiGian(lan.ThoiGian), lan.NguoiThucHien ?? string.Empty,
-                    dongMoiNhat ? datTruoc : string.Empty);
+                    dongMoiNhat ? datTruoc : string.Empty, lan.MaKeHoach, lan.FlgXuatKho ? "Đã xuất" : "Chưa xuất",
+                    lan.NguoiXacNhanXuat, DinhDangThoiGian(lan.ThoiGianXuatKho), lan.GhiChuXuatKho);
                 if (string.Equals(lan.LoaiNguon, "CUON_CHAN", StringComparison.OrdinalIgnoreCase))
                 {
                     dgvChiTiet.Rows[row].Cells[0].ToolTipText =

@@ -1,4 +1,4 @@
-using DG_TonKhoBTP_v02.Models.Kho.XuatKho;
+﻿using DG_TonKhoBTP_v02.Models.Kho.XuatKho;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -71,6 +71,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 var context = UndoContext(conn, tx, snapshot);
                 var plan = ExecutionUndoPlanner.Build(request, context);
                 var cuts = PlanCutLengths(context, request.CutEdits, true);
+                ValidateExportProtection(conn, tx, request, snapshot, plan, cuts);
                 ValidateCutReservations(conn, tx, cuts);
                 var preview = new ExecutionEditPreview { Valid = true, UndoPlan = plan };
                 foreach (var restore in plan.ReelRestores)

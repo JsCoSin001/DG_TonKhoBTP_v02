@@ -1,4 +1,4 @@
-using DG_TonKhoBTP_v02.Database.Kho.XuatKho;
+﻿using DG_TonKhoBTP_v02.Database.Kho.XuatKho;
 using DG_TonKhoBTP_v02.Models.Kho.XuatKho;
 using System;
 using System.Collections.Generic;
@@ -55,6 +55,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             cbxChieu.SelectedValueChanged += (s, e) => DirectionChanged();
             rtbLyDoSua.TextChanged += (s, e) => { if (!_binding && !_saving) Changed(); };
             _previewTimer.Tick += async (s, e) => { _previewTimer.Stop(); await PreviewAsync(); };
+            cbxTrangThaiXuatKho.SelectionChangeCommitted += ExportStatusCommitted;
             btnLuuThayDoi.Click += async (s, e) => await SaveAsync();
             btnĐóng.Click += (s, e) => Close(); FormClosing += ClosingWithDraft;
             Disposed += (s, e) => _generation++;
@@ -74,6 +75,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colNhom", HeaderText = "Nhóm / đoạn", Width = 85, ReadOnly = true });
             grid.Columns.Add(new DataGridViewComboBoxColumn { Name = "colTrangThai", HeaderText = "Trạng thái", Width = 135,
                 DataSource = new[] { "Đã thực hiện", "Chưa thực hiện" }, FlatStyle = FlatStyle.Flat });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colXuatKho", HeaderText = "Xuất kho", Width = 115, ReadOnly = true });
             grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colMaCuon", HeaderText = "QR / Mã cuộn", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, ReadOnly = true });
             // Single-line text cells use native end ellipsis without shortening their stored values.
             grid.DefaultCellStyle.WrapMode = DataGridViewTriState.False;
@@ -115,10 +117,10 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 foreach (var row in _snapshot.Rows)
                 {
                     _draft.RowEdits.TryGetValue(row.OperationToken, out var edit);
-                    int i = grvDsChiTietCuon.Rows.Add(row.Quantity, row.Length, row.Description,
-                        row.GroupId.HasValue ? row.GroupId + " / " + row.DetailId : "—", edit?.Undo == true ? "Chưa thực hiện" : row.Status, row.RawQr);
+                    int i = grvDsChiTietCuon.Rows.Add(row.Quantity, row.ActualCutLength ?? row.Length, row.Description,
+                        row.GroupId.HasValue ? row.GroupId + " / " + row.DetailId : "—", edit?.Undo == true ? "Chưa thực hiện" : row.Status, row.ExportFlag==1?"Đã xuất kho":row.ExportFlag==0?"Chưa xuất kho":"—", row.RawQr);
                     var r = grvDsChiTietCuon.Rows[i]; r.Tag = row;
-                    r.Cells["colTrangThai"].ReadOnly = !_snapshot.EditingEnabled || !row.Done || row.OperationToken.Length == 0;
+                    r.Cells["colTrangThai"].ReadOnly = !_snapshot.EditingEnabled || !row.Done || row.ExportFlag == 1 || row.OperationToken.Length == 0;
                     if (row.RowKey == key) grvDsChiTietCuon.CurrentCell = r.Cells[0];
                 }
                 if (grvDsChiTietCuon.CurrentCell == null && grvDsChiTietCuon.Rows.Count > 0) grvDsChiTietCuon.CurrentCell = grvDsChiTietCuon.Rows[0].Cells[0];
@@ -152,6 +154,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             }
             var cuts = _snapshot.Rows.Where(x => x.Kind == "CUT").ToList();
             if (cuts.Count > 0) details.Add("Cắt: " + cuts.Count(x => x.Done) + "/" + cuts.Count + " đoạn");
+            details.Add("Xuất: " + _snapshot.Rows.Where(r=>r.ExportFlag==1).Sum(r=>r.Quantity) + "/" + _snapshot.Rows.Sum(r=>r.Quantity) + " kiện");
             lblThongTinSP.Text = string.Join(" · ", details);
         }
 
@@ -160,7 +163,9 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             var row = SelectedRow(); _binding = true;
             try
             {
-                bool editable = !_saving && _snapshot.EditingEnabled && row?.Done == true && !string.IsNullOrEmpty(row.OperationToken);
+                bool editable = !_saving && _snapshot.EditingEnabled && row?.Done == true && row.ExportFlag == 0 && !string.IsNullOrEmpty(row.OperationToken);
+                cbxTrangThaiXuatKho.SelectedItem = row?.ExportFlag == 1 ? "Đã xuất kho" : row?.ExportFlag == 0 ? "Chưa xuất kho" : null;
+                cbxTrangThaiXuatKho.Enabled = !_saving && _snapshot.EditingEnabled && row?.Done == true && row.ExportFlag.HasValue;
                 ExecutionRowEdit? edit = null;
                 if (row != null) _draft.RowEdits.TryGetValue(row.OperationToken, out edit);
                 cbxNguoiThucHien.SelectedValue = edit?.NewPerformerUsername ?? row?.PerformerUsername ?? "";
@@ -197,7 +202,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                         bool valid = TryMarker(reel, tbxSoCuoi_Sua.Text, input?.Direction ?? reel.Direction, out _, out long start);
                         tbxSoDau_Sua.Text = valid ? start.ToString(CultureInfo.InvariantCulture) : "";
                         tbxSoCuoi_Sua.Enabled = true;
-                        cbxChieu.Enabled = valid && !_saving && _snapshot.EditingEnabled && reel.Status == "ACTIVE" && reel.Length > 0 && !undoing;
+                        cbxChieu.Enabled = valid && !_saving && _snapshot.EditingEnabled && row.ExportFlag != 1 && reel.Status == "ACTIVE" && reel.Length > 0 && !undoing;
                     }
                 }
                 else { tbxSoDau_Sua.Text = tbxSoCuoi_Sua.Text = ""; }
@@ -217,7 +222,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
         {
             if (_binding || _saving || e.RowIndex < 0 || e.ColumnIndex != grvDsChiTietCuon.Columns["colTrangThai"].Index) return;
             var row = (ExecutionDetailRow)grvDsChiTietCuon.Rows[e.RowIndex].Tag;
-            if (!row.Done || !_snapshot.EditingEnabled || row.OperationToken.Length == 0) { BindAll(); return; }
+            if (!row.Done || row.ExportFlag == 1 || !_snapshot.EditingEnabled || row.OperationToken.Length == 0) { BindAll(); return; }
             _draft.RowEdits.TryGetValue(row.OperationToken, out var old);
             bool undo = Convert.ToString(grvDsChiTietCuon.Rows[e.RowIndex].Cells[e.ColumnIndex].Value) == "Chưa thực hiện";
             _draft.SetRowEdit(new ExecutionRowEdit { OperationToken = row.OperationToken, NewPerformerUsername = old?.NewPerformerUsername ?? row.PerformerUsername,
@@ -227,7 +232,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
         private void PersonChanged()
         {
             if (_binding || _saving) return;
-            var row = SelectedRow(); if (row == null || !row.Done || !_snapshot.EditingEnabled || row.OperationToken.Length == 0) return;
+            var row = SelectedRow(); if (row == null || !row.Done || row.ExportFlag != 0 || !_snapshot.EditingEnabled || row.OperationToken.Length == 0) return;
             _draft.RowEdits.TryGetValue(row.OperationToken, out var old);
             _draft.SetRowEdit(new ExecutionRowEdit { OperationToken = row.OperationToken, NewPerformerUsername = Convert.ToString(cbxNguoiThucHien.SelectedValue) ?? row.PerformerUsername,
                 Undo = old?.Undo == true, Reason = old?.Undo == true ? "MISTAKE" : "INFO" });
@@ -248,8 +253,8 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                     return "Mốc cuộn " + (_snapshot.Reels.TryGetValue(pair.Key, out var r) ? r.Code : pair.Key.ToString()) +
                         " không hợp lệ.";
             foreach (var row in ChangedCuts())
-                if (!ParseLength(_cutInputs[row.OperationToken].Text, out int length) || length != row.Length)
-                    return "Chiều dài cắt của đoạn #" + row.DetailId + " phải bằng " + row.Length + " m theo kế hoạch.";
+                if (!ParseLength(_cutInputs[row.OperationToken].Text, out int length))
+                    return "Chiều dài cắt của đoạn #" + row.DetailId + " phải là số nguyên dương.";
             return string.IsNullOrWhiteSpace(rtbLyDoSua.Text) ? "Vui lòng nhập lý do sửa trước khi lưu." : "";
         }
         private void UpdateDraftState()
@@ -282,7 +287,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
         private string ConfirmationText(ExecutionEditRequest request, ExecutionEditPreview preview)
         {
             var lines = new List<string>();
-            if (request.RowEdits.Any(x => x.Undo)) lines.Add("Chỉ hoàn tác khi ghi nhận nhầm và thực tế chưa lấy / chưa cắt.");
+            if (request.RowEdits.Any(x => x.Undo)) lines.Add("Hoàn tác sẽ đưa lần thực hiện về Chưa thực hiện và tính lại tồn nguồn.");
             foreach (var edit in request.RowEdits)
             {
                 var row = _snapshot.Rows.Single(x => x.OperationToken == edit.OperationToken);
@@ -293,6 +298,11 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 var reel = _snapshot.Reels[edit.ReelId];
                 lines.Add("Cuộn " + reel.Code + ": mốc hiện tại " + reel.Start + " → " + reel.End + "; mốc mới " +
                     ((long)edit.NewEnd - edit.NewDirection * reel.Length) + " → " + edit.NewEnd + "; giữ nguyên tồn " + reel.Length + " m.");
+            }
+            foreach (var edit in request.CutEdits)
+            {
+                var row = _snapshot.Rows.Single(x => x.OperationToken == edit.OperationToken);
+                if (edit.Length != row.Length) lines.Add("Cảnh báo: thực tế " + edit.Length + " m khác kế hoạch " + row.Length + " m.");
             }
             lines.AddRange(preview.ImpactByReelId.Values);
             // TAKE quantities come from the actual row above, not an assumed single reel.
@@ -398,6 +408,47 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 BindAll(); Changed();
             }
             catch (Exception) { ShowError("Không thể tải dữ liệu mới. Bản nháp vẫn được giữ."); }
+        }
+        // B4 commits independently; do not rebase a dirty B3 draft across an unknown external change.
+        private async void ExportStatusCommitted(object sender, EventArgs e)
+        {
+            var row = SelectedRow();
+            if (_binding || _saving || row == null || !row.Done || !row.ExportFlag.HasValue || !_snapshot.EditingEnabled) return;
+            int target = Equals(cbxTrangThaiXuatKho.SelectedItem, "Đã xuất kho") ? 1 : 0;
+            if (target == row.ExportFlag.Value) return;
+            var request = new ExecutionExportRequest { Query = _snapshot.Query, Kind = row.Kind, HistoryId = row.HistoryId,
+                ExpectedFlag = row.ExportFlag.Value, TargetFlag = target, ExpectedFactoryVersion = _snapshot.Versions["FACTORY"], ExpectedRow = row };
+            string prompt = target == 1 ? "Xác nhận xuất kho " + (row.ActualCutLength ?? row.Length) + " m?" : "Hủy xác nhận xuất kho?";
+            if (target == 1 && row.ActualCutLength.HasValue && row.ActualCutLength.Value != row.Length)
+                prompt += Environment.NewLine + "Cảnh báo: thực tế " + row.ActualCutLength.Value + " m khác kế hoạch " + row.Length + " m.";
+            if (Ask(prompt, MessageBoxButtons.YesNo) != DialogResult.Yes) { BindSelected(); return; }
+            _saving = true; _previewTimer.Stop(); _generation++; grvDsChiTietCuon.Enabled = false; BindSelected(); UpdateDraftState();
+            string message = ""; bool conflict = false;
+            try
+            {
+                var result = await Task.Run(() => ExecutionEdit_DB.SetExportStatus(request));
+                if (result.Success)
+                {
+                    LastSaveResult = result;
+                    if (result.NewSnapshot != null)
+                    {
+                        // The new snapshot was read inside the same transaction, after exactly our B4 write.
+                        var draft = new ExecutionEditDraft(result.NewSnapshot);
+                        foreach (var edit in _draft.RowEdits.Values) draft.SetRowEdit(edit);
+                        foreach (var edit in _draft.ReelEdits.Values) draft.SetReelEdit(edit);
+                        _snapshot = result.NewSnapshot; _draft = draft; _changeId = Guid.NewGuid(); BindAll();
+                    }
+                    else { message = "Đã cập nhật B4. Không tải được dữ liệu mới; vui lòng đóng/mở lại trước khi thao tác tiếp."; _snapshot.EditingEnabled = false; }
+                }
+                else { message = result.Message; conflict = result.Conflict; }
+            }
+            catch (Exception ex) { message = "Không xác minh được kết quả B4. Tải lại dữ liệu trước khi thử lại: " + ex.Message; _snapshot.EditingEnabled = false; }
+            finally
+            {
+                _saving = false;
+                if (!IsDisposed) { grvDsChiTietCuon.Enabled = true; BindAll(); ShowError(message); }
+            }
+            if (!IsDisposed && conflict && Ask("Dữ liệu đã thay đổi. Tải lại để đối chiếu và giữ bản nháp B3?", MessageBoxButtons.YesNo)==DialogResult.Yes) ReloadPreservingDraft();
         }
         private void LoadAudit()
         {

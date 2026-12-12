@@ -1,4 +1,4 @@
-using DG_TonKhoBTP_v02.Models.Kho.XuatKho;
+﻿using DG_TonKhoBTP_v02.Models.Kho.XuatKho;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -162,7 +162,6 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             var plan = new CutLengthPlan();
             if (edits.Count == 0) return plan;
             var byToken = edits.ToDictionary(x => x.OperationToken);
-            var visibleTokens = new HashSet<string>(context.Snapshot.Rows.Select(x => x.OperationToken));
             var selected = context.Operations.Where(x => byToken.ContainsKey(x.Token) && x.Kind == "CUT" && x.ReelId.HasValue).ToList();
             if (selected.Count != edits.Count)
                 throw new ExecutionEditException("cut", "Không tìm thấy lần cắt đang sửa.");
@@ -172,7 +171,6 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 long reelId = reel.Key;
                 var chain = context.Operations.Where(x => x.Kind == "CUT" && x.ReelId == reelId).OrderBy(x => x.Sequence).ToList();
                 long first = reel.Min(x => x.Sequence);
-                long last = reel.Max(x => x.Sequence);
                 if (context.LiveCuts.Values.Any(x => ExecutionEditAudit.Number(x, "TonCuonLe_ID") == reelId &&
                     !chain.Any(o => o.HistoryId == ExecutionEditAudit.Number(x, "id"))))
                     throw new ExecutionEditException("REEL:" + reelId, "Cuộn có lần cắt thiếu sổ thao tác để đối chiếu thứ tự.");
@@ -187,18 +185,9 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                         throw new ExecutionEditException(op.Token, "Lịch sử cắt không khớp sổ thao tác và dữ liệu điều chỉnh.");
 
                     int actual = checked((int)ExecutionEditAudit.Number(live, "ChieuDaiCat"));
-                    int planned = context.PlannedCutLengths[op.HistoryId];
                     byToken.TryGetValue(op.Token, out var edit);
-                    if (checkPlan && actual != planned && edit == null)
-                    {
-                        if (op.Sequence < last)
-                            throw new ExecutionEditException(op.Token, "Hãy sửa lần cắt sai chiều dài trước đó của cuộn trước.");
-                        if (visibleTokens.Contains(op.Token))
-                            throw new ExecutionEditException(op.Token, "Đoạn #" + ExecutionEditAudit.Number(live, "KeHoachCatChiTiet_ID") +
-                                " phải khớp chiều dài kế hoạch trước khi lưu chuỗi cắt.");
-                    }
-                    if (edit != null && ((checkPlan && edit.Length != planned) || (edit.Direction != 1 && edit.Direction != -1)))
-                        throw new ExecutionEditException(op.Token, "Chiều dài cắt phải khớp chiều dài kế hoạch và có chiều đánh số hợp lệ.");
+                    if (edit != null && (edit.Length <= 0 || (edit.Direction != 1 && edit.Direction != -1)))
+                        throw new ExecutionEditException(op.Token, "Chiều dài cắt và chiều đánh số không hợp lệ.");
                     if (op.Sequence < first) continue;
 
                     var oldBeforeState = ExecutionEditAudit.Object(op.Before, "reel");

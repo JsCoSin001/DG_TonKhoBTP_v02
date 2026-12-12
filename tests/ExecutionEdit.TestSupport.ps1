@@ -1,4 +1,4 @@
-param([string]$TestAssemblyPath)
+﻿param([string]$TestAssemblyPath)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 if(-not $TestAssemblyPath){$TestAssemblyPath=Join-Path $PSScriptRoot '../DG_TonKhoBTP_v02/bin/Debug/DG_TonKhoBTP_v02.exe'}
@@ -23,7 +23,7 @@ function New-ExecutionEditFixture([switch]$WithoutMigration) {
     [DG_TonKhoBTP_v02.Database.DB_Base]::SetDatabasePath($path)
     Invoke-EESql ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'fixtures/execution-edit/base-schema.sql')))
     Invoke-EESql ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'fixtures/execution-edit/seed.sql')))
-    if(-not $WithoutMigration) { Apply-ExecutionEditMigration $path }
+    if(-not $WithoutMigration) { Apply-ExecutionEditMigration $path; Invoke-EESql ([IO.File]::ReadAllText((Join-Path $PSScriptRoot "../database/Migration_B4_20261208.sql"))) }
     $login=New-Object DG_TonKhoBTP_v02.Models.LoginResult
     $login.Success=$true; $login.UserId=2; $login.UserName='editor'; $login.Name='Editor'
     [DG_TonKhoBTP_v02.Models.UserContext]::Set($login)

@@ -1,0 +1,13 @@
+INSERT INTO users(user_id,username) VALUES(1,'qa');
+INSERT INTO DanhSachMaSP(id,Ten,Ten_KhongDau,Ma) VALUES(1,'Day A','Day A','A');
+INSERT INTO TTThanhPham(id,DanhSachSP_ID,MaBin) VALUES(10,1,'LOT-A');
+INSERT INTO TTNhapKhoTP(id,TTThanhPham_ID,NgayNhapKho) VALUES(20,10,'2026-12-01');
+INSERT INTO TTCuonDay(id,ThongTinNhapKho_ID,SoCuon,ChieuDai_1cuon) VALUES(30,20,2,500);
+INSERT INTO KeHoach(id,MaKeHoach,Users_id) VALUES(1,'KH-A',1);
+INSERT INTO KeHoachHang(id,KeHoach_ID,DanhSachMaSP_ID) VALUES(40,1,1);
+INSERT INTO KeHoachHangQuyCachCuonChan(id,KeHoachHang_ID,ChieuDai1Cuon,SoLuongCuonCanLay) VALUES(80,40,500,1);
+INSERT INTO TonCuonLe(id,MaCuon,TTThanhPham_ID,TTCuonDay_ID,SoDau,SoCuoi,TrangThai) VALUES(70,'LE-A',10,30,0,300,'ACTIVE');
+INSERT INTO KeHoachCatNhom(id,KeHoachHang_ID,TonCuonLe_ID,QuyCachCuonChan_ID) VALUES(50,40,70,80);
+INSERT INTO KeHoachCatChiTiet(id,KeHoachCatNhom_ID,ChieuDaiCanCat) VALUES(60,50,200);
+INSERT INTO LichSuLayCuon(id,KeHoachHang_ID,TTCuonDay_ID,QuyCachCuonChan_ID,SoLuong,NguoiThucHien) VALUES(1,40,30,80,1,'qa');
+INSERT INTO LichSuCat(id,KeHoachCatChiTiet_ID,TonCuonLe_ID,LoaiNguon,ChieuDaiCat,SoDauTruoc,SoCuoiTruoc,SoDauCat,SoCuoiCat,SoDauSau,SoCuoiSau,HeSoChieu,MaQuetThucTe,NguoiThucHien) VALUES(1,60,70,'CUON_CHAN',200,0,500,300,500,0,300,-1,'QR-A','qa');

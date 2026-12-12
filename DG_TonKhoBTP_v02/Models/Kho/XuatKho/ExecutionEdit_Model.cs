@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
@@ -45,6 +45,10 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
         public long CutSequence { get; set; }
         public int CutDirection { get; set; }
         public bool Done { get; set; }
+        public int? ExportFlag { get; set; }
+        public string ExportedBy { get; set; } = "";
+        public string ExportedAt { get; set; } = "";
+        public string ExportNote { get; set; } = "";
         public string PerformerUsername { get; set; } = "";
         public string PerformedAt { get; set; } = "";
         public string RawQr { get; set; } = "";
@@ -105,6 +109,16 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
         public int Direction { get; set; }
         public bool ReverseAfter { get; set; }
         public string Note { get; set; } = "";
+    }
+    internal sealed class ExecutionExportRequest
+    {
+        public ExecutionDetailQuery Query { get; set; } = null!;
+        public string Kind { get; set; } = "";
+        public long HistoryId { get; set; }
+        public int ExpectedFlag { get; set; }
+        public long ExpectedFactoryVersion { get; set; }
+        public int TargetFlag { get; set; }
+        public ExecutionDetailRow ExpectedRow { get; set; } = null!;
     }
     internal sealed class ExecutionEditResult
     {

@@ -14,6 +14,17 @@ namespace DG_TonKhoBTP_v02.Database.Kho.TonKho
     /// <summary>Báo cáo tồn thực tế: mọi kết nối qua DB_Base, chỉ SELECT, không thay đổi kế hoạch.</summary>
     internal static class BC_TonKho_DB
     {
+        // Hai luồng báo cáo dùng chung công thức lưu kho theo đúng khóa nguồn.
+        // Không join lịch sử cắt với lịch sử lấy hoặc đặt trước; không lọc B4 khi tính tồn nguồn.
+        private const string WholeWaitingMetSql = @"COALESCE((SELECT SUM(ls.SoLuong)
+            FROM LichSuLayCuon ls WHERE ls.TTCuonDay_ID=cd.id AND ls.FlgXuatKho=0),0)
+            * COALESCE(cd.ChieuDai_1cuon,0)";
+        private const string PartialWaitingMetSql = @"COALESCE((SELECT SUM(ls.ChieuDaiCat)
+            FROM LichSuCat ls WHERE ls.TonCuonLe_ID=cl.id AND ls.FlgXuatKho=0),0)";
+        private const string DuplicateConversionSql = @"(SELECT COUNT(*) - COUNT(DISTINCT lc.TonCuonLe_ID)
+            FROM LichSuCat lc JOIN TonCuonLe cl ON cl.id=lc.TonCuonLe_ID
+            WHERE lc.LoaiNguon='CUON_CHAN' AND cl.TTCuonDay_ID=cd.id)";
+
         // Thứ tự cột được cố định để phép kiểm thử SQL có thể đối chiếu với database thực tế.
         private const string WholeSql = @"
 SELECT cd.id, tp.id, tp.DanhSachSP_ID, COALESCE(sp.Ten,''), COALESCE(tp.MaBin,''),
@@ -22,7 +33,8 @@ SELECT cd.id, tp.id, tp.DanhSachSP_ID, COALESCE(sp.Ten,''), COALESCE(tp.MaBin,''
        COALESCE((SELECT SUM(ls.SoLuong) FROM LichSuLayCuon ls WHERE ls.TTCuonDay_ID=cd.id),0),
        (SELECT COUNT(DISTINCT lc.TonCuonLe_ID) FROM LichSuCat lc
         JOIN TonCuonLe cl ON cl.id=lc.TonCuonLe_ID
-        WHERE lc.LoaiNguon='CUON_CHAN' AND cl.TTCuonDay_ID=cd.id)
+        WHERE lc.LoaiNguon='CUON_CHAN' AND cl.TTCuonDay_ID=cd.id),
+       " + WholeWaitingMetSql + @", " + DuplicateConversionSql + @"
 FROM TTCuonDay cd
 JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
 JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID
@@ -36,7 +48,8 @@ SELECT cl.id, cl.SoDau, cl.SoCuoi,
        CASE WHEN EXISTS(SELECT 1 FROM LichSuCat lc
           WHERE lc.TonCuonLe_ID=cl.id AND lc.LoaiNguon='CUON_CHAN') THEN 1 ELSE 0 END,
        tp.id, tp.DanhSachSP_ID, COALESCE(sp.Ten,''), COALESCE(tp.MaBin,''),
-       cl.MaCuon, cd.id, cd.ChieuDai_1cuon, COALESCE(cl.TrangThai,''), nk.NgayNhapKho, cl.TTThanhPham_ID
+       cl.MaCuon, cd.id, cd.ChieuDai_1cuon, COALESCE(cl.TrangThai,''), nk.NgayNhapKho, cl.TTThanhPham_ID,
+       " + PartialWaitingMetSql + @"
 FROM TonCuonLe cl
 JOIN TTCuonDay cd ON cd.id=cl.TTCuonDay_ID
 JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
@@ -58,7 +71,8 @@ WHERE tp.NhapKho=1 AND tp.Temp=0 AND tp.DanhSachSP_ID=@productId
 
         private const string OrphanPartialSql = @"
 SELECT cl.id, tp.id, COALESCE(sp.Ten,''), COALESCE(tp.MaBin,''),
-       COALESCE(cl.MaCuon,''), cl.SoDau, cl.SoCuoi, cl.TTCuonDay_ID
+       COALESCE(cl.MaCuon,''), cl.SoDau, cl.SoCuoi, cl.TTCuonDay_ID,
+       " + PartialWaitingMetSql + @"
 FROM TonCuonLe cl
 JOIN TTThanhPham tp ON tp.id=cl.TTThanhPham_ID
 JOIN DanhSachMaSP sp ON sp.id=tp.DanhSachSP_ID
@@ -215,7 +229,7 @@ WHERE tp.NhapKho=1 AND tp.Temp=0
         private static IEnumerable<BCTonKho_DongTon> FilterRows(IEnumerable<BCTonKho_DongTon> rows, bool gomHetTon)
         {
             return rows.Where(x => gomHetTon || x.LaBatThuong ||
-                (x.Kieu == BCTonKho_KieuDong.CuonChan ? x.SoLuong > 0 : x.ChieuDaiConLai > 0));
+                ((decimal)x.SoLuong * x.ChieuDaiConLai.GetValueOrDefault() + x.ChieuDaiLuuKho > 0));
         }
 
         private static List<BCTonKho_DongTon> ReadSelected(SQLiteConnection conn, SQLiteTransaction tx,
@@ -267,7 +281,9 @@ WHERE tp.NhapKho=1 AND tp.Temp=0
                         TenSanPham = String(rd, 3), MaBinGoc = String(rd, 4), MaHienThi = String(rd, 4),
                         NgayNhap = String(rd, 5), Kieu = BCTonKho_KieuDong.CuonChan,
                         SoLuong = imported - taken - converted, ChieuDaiBanDau = NullableInt(rd, 6),
-                        ChieuDaiConLai = NullableInt(rd, 6), DonViDatCho = "cuộn" };
+                        ChieuDaiConLai = NullableInt(rd, 6), DonViDatCho = "cuộn",
+                        ChieuDaiLuuKho = Convert.ToDecimal(rd[10]) };
+                    if (Number(rd, 11) > 0) item.DanhDauLoi("Một cuộn có nhiều lịch sử chuyển lẻ");
                     if (imported < 0 || taken < 0 || converted < 0 || item.SoLuong < 0)
                         item.DanhDauLoi("Số cuộn nhập/lấy/chuyển không hợp lệ");
                     if (!item.ChieuDaiConLai.HasValue || item.ChieuDaiConLai <= 0)
@@ -290,7 +306,7 @@ WHERE tp.NhapKho=1 AND tp.Temp=0
                         ChieuDaiBanDau = converted ? null : NullableInt(rd, 10),
                         ChieuDaiConLai = dau.HasValue && cuoi.HasValue ? Math.Abs(cuoi.Value - dau.Value) : (long?)null,
                         SoLuong = dau.HasValue && cuoi.HasValue && dau != cuoi ? 1 : 0,
-                        DonViDatCho = "m", TrangThai = state };
+                        DonViDatCho = "m", TrangThai = state, ChieuDaiLuuKho = Convert.ToDecimal(rd[14]) };
                     if (Number(rd, 13) != Number(rd, 4))
                         item.DanhDauLoi("Mã nguồn cuộn lẻ không khớp nguồn nhập kho");
                     if (!dau.HasValue || !cuoi.HasValue) item.DanhDauLoi("Thiếu số đầu hoặc số cuối");
@@ -324,7 +340,7 @@ WHERE tp.NhapKho=1 AND tp.Temp=0
                         MaBinGoc = String(rd, 3), MaHienThi = String(rd, 4),
                         SoDau = NullableInt(rd, 5), SoCuoi = NullableInt(rd, 6),
                         TTCuonDayId = NullableInt(rd, 7), Kieu = BCTonKho_KieuDong.CuonLe,
-                        DonViDatCho = "m" };
+                        DonViDatCho = "m", ChieuDaiLuuKho = Convert.ToDecimal(rd[8]) };
                     if (orphan.SoDau.HasValue && orphan.SoCuoi.HasValue)
                     {
                         orphan.ChieuDaiConLai = Math.Abs(orphan.SoCuoi.Value - orphan.SoDau.Value);
@@ -390,7 +406,8 @@ WHERE tp.NhapKho=1 AND tp.Temp=0
                     long clId = Number(rd, 0);
                     decimal meters = Convert.ToDecimal(rd[1]);
                     var item = rows.FirstOrDefault(x => x.TonCuonLeId == clId);
-                    if (item == null) continue;
+                    if (item == null)
+                        throw new InvalidOperationException($"Kế hoạch còn đặt trước cho TonCuonLe #{clId}, nhưng không tìm thấy nguồn hợp lệ cho sản phẩm #{productId}.");
                     item.DatCho = meters;
                     if (meters < 0 || (item.ChieuDaiConLai.HasValue && meters > item.ChieuDaiConLai.Value))
                         item.DanhDauLoi("Đặt chỗ cuộn lẻ vượt chiều dài còn thực tế");
@@ -401,6 +418,9 @@ WHERE tp.NhapKho=1 AND tp.Temp=0
         // với LayChiTietTonAsync, TonKhoExcelReport_DB và các báo cáo cũ.
         // Mọi phép đọc nằm trong cùng một snapshot; tuyệt đối không cập nhật DB.
         internal static List<BCTonKho_ExcelDong> LayTonKhoExcelMoi(bool kemChiTiet = false)
+            => LayTonKhoExcelTheoLoc(kemChiTiet, false);
+
+        internal static List<BCTonKho_ExcelDong> LayTonKhoExcelTheoLoc(bool kemChiTiet, bool gomHetTon)
         {
             var cuonTheoQuyCach = new Dictionary<(long SanPhamId, long ChieuDai), BCTonKho_ExcelDong>();
             var cuonLe = new List<BCTonKho_ExcelDong>();
@@ -415,10 +435,10 @@ SELECT sp.id, COALESCE(sp.Ten_KhongDau,''), COALESCE(sp.Ma,''), COALESCE(sp.DonV
        COALESCE(tp.MaBin,''),
        COALESCE((SELECT SUM(ls.SoLuong) FROM LichSuLayCuon ls
                  WHERE ls.TTCuonDay_ID=cd.id),0),
-       COALESCE((SELECT COUNT(*) FROM LichSuCat ls
+       COALESCE((SELECT COUNT(DISTINCT ls.TonCuonLe_ID) FROM LichSuCat ls
                  JOIN TonCuonLe cl ON cl.id=ls.TonCuonLe_ID
                  WHERE ls.LoaiNguon='CUON_CHAN' AND cl.TTCuonDay_ID=cd.id),0),
-       COALESCE(nk.NgayNhapKho,'')
+       COALESCE(nk.NgayNhapKho,''), " + WholeWaitingMetSql + @", " + DuplicateConversionSql + @"
 FROM TTCuonDay cd
 JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
 JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID
@@ -455,14 +475,16 @@ ORDER BY cd.id;";
                         if (rd.IsDBNull(5) || soCuon < 0 || daLay < 0 || chieuDai <= 0 || con < 0)
                             dong.ThemCanhBao($"TTCuonDay #{cdId}: nhập {soCuon}, lấy {daLay}, chuyển lẻ {daChuyenLe}, chiều dài {chieuDai}; cần đối soát nguồn.");
                         // Tích SoCuon * ChieuDaiMoiCuon được tính tại Model, không ghi trực tiếp số mét.
-                        // Không biến số cuộn vật lý thành âm nếu gặp lịch sử bất thường.
-                        long soCuonGop = con > 0 && chieuDai > 0 ? con : 0;
+                        // Giữ giá trị âm và cảnh báo để nhất quán với tìm kiếm; không dùng làm lượng cấp phát.
+                        long soCuonGop = chieuDai > 0 ? con : 0;
+                        decimal luuKho = Convert.ToDecimal(rd[11]);
+                        dong.ChieuDaiLuuKho += luuKho;
+                        if (Number(rd, 12) > 0)
+                            dong.ThemCanhBao($"TTCuonDay #{cdId}: một cuộn có nhiều lịch sử chuyển lẻ.");
                         string maBin = String(rd, 7).Trim();
-                        if (soCuonGop > 0)
-                        {
-                            dong.SoCuon += soCuonGop;
+                        dong.SoCuon += soCuonGop;
+                        if (soCuonGop != 0 || luuKho != 0 || gomHetTon)
                             dong.ThemMaBin(maBin);
-                        }
                         dong.ChiTiet?.ThemNguon(new BCTonKho_NguonTon
                         {
                             TTCuonDayId = cdId, MaBin = maBin, NgayNhapKho = String(rd, 10), SoCuonNhap = soCuon,
@@ -475,7 +497,7 @@ SELECT cl.id, sp.id, COALESCE(sp.Ten_KhongDau,''), COALESCE(sp.Ma,''),
        COALESCE(sp.DonVi,''), cl.SoDau, cl.SoCuoi, COALESCE(cl.TrangThai,''),
        cl.TTCuonDay_ID, cd.id, nk.id, tpNguon.id, tp.id,
        cd.SoDau, cd.SoCuoi, COALESCE(cl.MaCuon,''), tpNguon.NhapKho, tpNguon.Temp,
-       COALESCE(tpNguon.MaBin, tp.MaBin, '')
+       COALESCE(tpNguon.MaBin, tp.MaBin, ''), " + PartialWaitingMetSql + @"
 FROM TonCuonLe cl
 JOIN TTThanhPham tp ON tp.id=cl.TTThanhPham_ID
 JOIN DanhSachMaSP sp ON sp.id=tp.DanhSachSP_ID
@@ -499,7 +521,8 @@ ORDER BY cl.id;";
                             MaBinLot = Convert.ToString(rd[15]) ?? "",
                             LotNguon = String(rd, 18),
                             SoDau = dau, SoCuoi = cuoi,
-                            SoCuon = 1, // Mỗi TonCuonLe là đúng một cuộn lẻ.
+                            ChieuDaiLuuKho = Convert.ToDecimal(rd[19]),
+                            SoCuon = dau.HasValue && cuoi.HasValue && dau != cuoi ? 1 : 0,
                             ThieuChieuDaiHienTai = !dau.HasValue || !cuoi.HasValue,
                             ChiTiet = kemChiTiet ? new BCTonKho_ChiTietDong() : null
                         };
@@ -652,7 +675,7 @@ GROUP BY n.TonCuonLe_ID, kh.DanhSachMaSP_ID, k.id;";
             }
 
             var ketQua = cuonTheoQuyCach.Values.Concat(cuonLe)
-                .Where(x => x.ChieuDaiTonThucTe != 0 || x.ChieuDaiTonDatTruoc != 0 || x.LaBatThuong)
+                .Where(x => gomHetTon || x.ChieuDaiTongTon > 0 || x.ChieuDaiTonDatTruoc != 0 || x.LaBatThuong)
                 .OrderBy(x => x.TenSanPham, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(x => x.MaSanPham, StringComparer.Ordinal)
                 .ThenBy(x => x.Loai, StringComparer.Ordinal)
@@ -677,6 +700,13 @@ GROUP BY n.TonCuonLe_ID, kh.DanhSachMaSP_ID, k.id;";
             using (var conn = DB_Base.OpenConnection())
             using (var tx = conn.BeginTransaction(IsolationLevel.ReadCommitted))
             {
+                var fresh = ReadSelected(conn, tx, BCTonKho_LoaiTimKiem.SanPham, null, item.TenSanPham, CancellationToken.None)
+                    .SingleOrDefault(x => x.SanPhamId == item.SanPhamId && x.Kieu == item.Kieu &&
+                        x.TTCuonDayId == item.TTCuonDayId && x.TonCuonLeId == item.TonCuonLeId);
+                if (fresh == null || fresh.SoLuong != item.SoLuong || fresh.ChieuDaiConLai != item.ChieuDaiConLai ||
+                    fresh.ChieuDaiLuuKho != item.ChieuDaiLuuKho || fresh.DatCho != item.DatCho ||
+                    fresh.SoDau != item.SoDau || fresh.SoCuoi != item.SoCuoi || fresh.LyDoBatThuong != item.LyDoBatThuong)
+                    throw new InvalidOperationException("Dữ liệu tồn đã thay đổi. Vui lòng tải lại báo cáo.");
                 if (cuonChan && item.TTCuonDayId.HasValue)
                 {
                     long sourceId = item.TTCuonDayId.Value;
@@ -736,7 +766,7 @@ WHERE cd.id=@id;", ("@id", sourceId)))
             var cuonChanTheoNguon = cuonChan
                 .SelectMany(dong => dong.TTCuonDayIds.Select(id => (Id: id, Dong: dong)))
                 .ToDictionary(x => x.Id, x => x.Dong);
-            const string sql = @"
+            const string CutHistorySql = @"
 SELECT ls.id, cl.id, cd.id, cl.MaCuon, ls.LoaiNguon,
        ls.ThoiGianThucHien, ls.NguoiThucHien, k.MaKeHoach,
        CASE WHEN typeof(ls.ChieuDaiCat) = 'integer' THEN ls.ChieuDaiCat END,
@@ -745,7 +775,8 @@ SELECT ls.id, cl.id, cd.id, cl.MaCuon, ls.LoaiNguon,
        CASE WHEN typeof(ls.SoDauCat) = 'integer' THEN ls.SoDauCat END,
        CASE WHEN typeof(ls.SoCuoiCat) = 'integer' THEN ls.SoCuoiCat END,
        CASE WHEN typeof(ls.SoDauSau) = 'integer' THEN ls.SoDauSau END,
-       CASE WHEN typeof(ls.SoCuoiSau) = 'integer' THEN ls.SoCuoiSau END
+       CASE WHEN typeof(ls.SoCuoiSau) = 'integer' THEN ls.SoCuoiSau END,
+       ls.FlgXuatKho, ls.NguoiXacNhanXuat, ls.ThoiGianXuatKho, ls.GhiChuXuatKho
 FROM LichSuCat ls
 JOIN TonCuonLe cl ON cl.id=ls.TonCuonLe_ID
 LEFT JOIN TTThanhPham chuCuon ON chuCuon.id=cl.TTThanhPham_ID
@@ -759,8 +790,8 @@ LEFT JOIN KeHoach k ON k.id=kh.KeHoach_ID
 WHERE (chuCuon.NhapKho=1 AND chuCuon.Temp=0)
    OR (nguon.NhapKho=1 AND nguon.Temp=0 AND cd.SoDau IS NULL AND cd.SoCuoi IS NULL)
 ORDER BY ls.ThoiGianThucHien DESC, ls.id DESC;";
-            using var cmd = new SQLiteCommand(sql, conn, tx);
-            using var rd = cmd.ExecuteReader();
+            using (var cmd = new SQLiteCommand(CutHistorySql, conn, tx))
+            using (var rd = cmd.ExecuteReader())
             while (rd.Read())
             {
                 long cuonId = Number(rd, 1);
@@ -779,11 +810,42 @@ ORDER BY ls.ThoiGianThucHien DESC, ls.id DESC;";
                     MaKeHoach = String(rd, 7), ChieuDaiCat = NullableInt(rd, 8),
                     SoDauTruoc = NullableInt(rd, 9), SoCuoiTruoc = NullableInt(rd, 10),
                     SoDauCat = NullableInt(rd, 11), SoCuoiCat = NullableInt(rd, 12),
-                    SoDauSau = NullableInt(rd, 13), SoCuoiSau = NullableInt(rd, 14)
+                    SoDauSau = NullableInt(rd, 13), SoCuoiSau = NullableInt(rd, 14),
+                    FlgXuatKho = Number(rd, 15) == 1, NguoiXacNhanXuat = String(rd, 16),
+                    ThoiGianXuatKho = String(rd, 17), GhiChuXuatKho = String(rd, 18)
                 };
                 dongChan?.ChiTiet?.ThemLanCat(lanCat);
                 dongLe?.ChiTiet?.ThemLanCat(lanCat);
             }
+
+            if (cuonChanTheoNguon.Count == 0) return;
+            const string TakeHistorySql = @"
+SELECT ls.id, cd.id, COALESCE(tp.MaBin,''), ls.SoLuong, cd.ChieuDai_1cuon,
+       ls.ThoiGianThucHien, ls.NguoiThucHien, k.MaKeHoach,
+       ls.FlgXuatKho, ls.NguoiXacNhanXuat, ls.ThoiGianXuatKho, ls.GhiChuXuatKho
+FROM LichSuLayCuon ls
+JOIN TTCuonDay cd ON cd.id=ls.TTCuonDay_ID
+JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
+JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID
+LEFT JOIN KeHoachHang kh ON kh.id=ls.KeHoachHang_ID
+LEFT JOIN KeHoach k ON k.id=kh.KeHoach_ID
+WHERE tp.NhapKho=1 AND tp.Temp=0 AND cd.SoDau IS NULL AND cd.SoCuoi IS NULL
+ORDER BY ls.ThoiGianThucHien DESC, ls.id DESC;";
+            using (var cmd = new SQLiteCommand(TakeHistorySql, conn, tx))
+            using (var rd = cmd.ExecuteReader())
+                while (rd.Read())
+                {
+                    long nguonId = Number(rd, 1);
+                    if (!cuonChanTheoNguon.TryGetValue(nguonId, out var dong)) continue;
+                    dong.ChiTiet?.ThemLanLayCuon(new BCTonKho_LanLayCuon
+                    {
+                        Id = Number(rd, 0), TTCuonDayId = nguonId, MaBin = String(rd, 2),
+                        SoLuong = Number(rd, 3), ChieuDaiMoiCuon = NullableInt(rd, 4),
+                        ThoiGian = String(rd, 5), NguoiThucHien = String(rd, 6), MaKeHoach = String(rd, 7),
+                        FlgXuatKho = Number(rd, 8) == 1, NguoiXacNhanXuat = String(rd, 9),
+                        ThoiGianXuatKho = String(rd, 10), GhiChuXuatKho = String(rd, 11)
+                    });
+                }
         }
 
         private static SQLiteCommand Make(SQLiteConnection c, SQLiteTransaction t, string sql,

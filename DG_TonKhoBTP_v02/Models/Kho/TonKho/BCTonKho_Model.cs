@@ -32,6 +32,7 @@ namespace DG_TonKhoBTP_v02.Models.Kho.TonKho
         public long? ChieuDaiBanDau { get; set; }
         public long? ChieuDaiConLai { get; set; }
         public decimal DatCho { get; set; }
+        public decimal ChieuDaiLuuKho { get; set; }
         public string DonViDatCho { get; set; } = "cuộn";
         public bool DatChoDuKien { get; set; }
         public bool LaBatThuong { get; set; }
@@ -64,6 +65,7 @@ namespace DG_TonKhoBTP_v02.Models.Kho.TonKho
                 ThieuChieuDaiHienTai = !ChieuDaiConLai.HasValue,
                 SoDau = SoDau,
                 SoCuoi = SoCuoi,
+                ChieuDaiLuuKho = ChieuDaiLuuKho,
                 ChieuDaiTonDatTruoc = cuonChan ? DatCho * chieuDai : DatCho
             };
             if (LaBatThuong) dong.ThemCanhBao(LyDoBatThuong);
@@ -130,12 +132,35 @@ namespace DG_TonKhoBTP_v02.Models.Kho.TonKho
         public long? SoCuoiCat { get; set; }
         public long? SoDauSau { get; set; }
         public long? SoCuoiSau { get; set; }
+        public bool FlgXuatKho { get; set; }
+        public string NguoiXacNhanXuat { get; set; } = string.Empty;
+        public string ThoiGianXuatKho { get; set; } = string.Empty;
+        public string GhiChuXuatKho { get; set; } = string.Empty;
+    }
+
+    // Tách lịch sử lấy nguyên khỏi lịch sử cắt: ID của hai bảng có thể trùng nhau.
+    internal sealed class BCTonKho_LanLayCuon
+    {
+        public long Id { get; set; }
+        public long TTCuonDayId { get; set; }
+        public string MaBin { get; set; } = string.Empty;
+        public long SoLuong { get; set; }
+        public long? ChieuDaiMoiCuon { get; set; }
+        public decimal? ChieuDai => ChieuDaiMoiCuon.HasValue ? (decimal?)SoLuong * ChieuDaiMoiCuon.Value : null;
+        public string ThoiGian { get; set; } = string.Empty;
+        public string NguoiThucHien { get; set; } = string.Empty;
+        public string MaKeHoach { get; set; } = string.Empty;
+        public bool FlgXuatKho { get; set; }
+        public string NguoiXacNhanXuat { get; set; } = string.Empty;
+        public string ThoiGianXuatKho { get; set; } = string.Empty;
+        public string GhiChuXuatKho { get; set; } = string.Empty;
     }
 
     internal sealed class BCTonKho_ChiTietDong
     {
         private readonly long _chieuDaiMoiCuon;
         private readonly List<BCTonKho_LanCat> _lichSuCat = new List<BCTonKho_LanCat>();
+        private readonly List<BCTonKho_LanLayCuon> _lichSuLayCuon = new List<BCTonKho_LanLayCuon>();
         private readonly List<BCTonKho_NguonTon> _nguon = new List<BCTonKho_NguonTon>();
         private readonly List<BCTonKho_DatTruocKeHoach> _datTruoc = new List<BCTonKho_DatTruocKeHoach>();
         private readonly List<BCTonKho_DoanDatTruoc> _doanDatTruoc = new List<BCTonKho_DoanDatTruoc>();
@@ -146,6 +171,7 @@ namespace DG_TonKhoBTP_v02.Models.Kho.TonKho
         }
 
         public IReadOnlyList<BCTonKho_LanCat> LichSuCat => _lichSuCat;
+        public IReadOnlyList<BCTonKho_LanLayCuon> LichSuLayCuon => _lichSuLayCuon;
         public IReadOnlyList<BCTonKho_NguonTon> Nguon => _nguon;
         public IReadOnlyList<BCTonKho_DatTruocKeHoach> DatTruoc => _datTruoc;
         public IReadOnlyList<BCTonKho_DoanDatTruoc> DoanDatTruoc => _doanDatTruoc;
@@ -164,6 +190,7 @@ namespace DG_TonKhoBTP_v02.Models.Kho.TonKho
             }).ToList();
 
         internal void ThemLanCat(BCTonKho_LanCat lanCat) => _lichSuCat.Add(lanCat);
+        internal void ThemLanLayCuon(BCTonKho_LanLayCuon lanLay) => _lichSuLayCuon.Add(lanLay);
         internal void ThemNguon(BCTonKho_NguonTon nguon) => _nguon.Add(nguon);
         internal void ThemDatTruoc(BCTonKho_DatTruocKeHoach keHoach) => _datTruoc.Add(keHoach);
         internal void ThemDoanDatTruoc(BCTonKho_DoanDatTruoc doan) => _doanDatTruoc.Add(doan);
@@ -201,6 +228,8 @@ namespace DG_TonKhoBTP_v02.Models.Kho.TonKho
         public string Loai { get; set; } = string.Empty;
         // Một công thức duy nhất cho cả Cuộn và Lẻ, tránh cộng trùng số lượng nhập ban đầu.
         public decimal ChieuDaiTonThucTe => (decimal)SoCuon * ChieuDaiMoiCuon;
+        public decimal ChieuDaiLuuKho { get; set; }
+        public decimal ChieuDaiTongTon => ChieuDaiTonThucTe + ChieuDaiLuuKho;
         public decimal ChieuDaiTonDatTruoc { get; set; }
         public decimal ChieuDaiTonKhaDung => ChieuDaiTonThucTe - ChieuDaiTonDatTruoc;
         public long? SoDau { get; set; }

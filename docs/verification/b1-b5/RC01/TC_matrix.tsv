@@ -1,0 +1,41 @@
+﻿TC	Tình huống	Kết quả mong đợi	Trạng thái	Kết quả thực tế	Bằng chứng	Issue ID
+TC01	B1 nhập 500; B2 đặt 200	Nguồn 500, lưu 0, tổng 500, đặt 200, khả dụng 300	NOT_RUN			
+TC02	B3 cắt 200	Nguồn 300, lưu 200, tổng 500, đặt 0, khả dụng 300	NOT_RUN			
+TC03	B4 quét Android / xác nhận	Quét không đổi; xác nhận nguồn 300, lưu 0, tổng 300	NOT_RUN			
+TC04	C# xác nhận khi chưa xuất, rồi lặp	1 lần đổi; ghi đúng actor, UTC, note NULL; lần lặp không giảm tồn	NOT_RUN			
+TC05	C# hủy B4, rồi xác nhận lại	nguồn không đổi; hủy về lưu kho 200, metadata NULL; xuất lại ghi actor/time mới	NOT_RUN			
+TC06	No khi đổi cờ / load ComboBox	không ghi DB, lựa chọn đúng cờ, không mất nháp	NOT_RUN			
+TC07	Chưa B3/HUY/không quyền	khóa UI và từ chối ghi ở DB	NOT_RUN			
+TC08	Sửa người, chiều dài, mốc B3 đã xuất	chặn tất cả	NOT_RUN			
+TC09	Hoàn tác B3 đã xuất	chặn	NOT_RUN			
+TC10	Hủy B4 rồi sửa B3 200→180	nguồn 320, lưu 180, tổng 500 nếu chuỗi hợp lệ; kế hoạch 200 giữ nguyên	NOT_RUN			
+TC11	Sửa A ảnh hưởng mốc B đã xuất, kể cả khác kế hoạch	thông báo B và chặn, không ghi một phần	NOT_RUN			
+TC12	Sửa dòng không ảnh hưởng kiện đã xuất khác	cho phép nếu mọi điều kiện hợp lệ	NOT_RUN			
+TC13	B3 sau sửa thiếu đặt trước 30m	cảnh báo, từ chối lưu; DB không đổi	NOT_RUN			
+TC14	Hoàn tác B3 chưa xuất hợp lệ	hoàn trả nguồn, tái lập đặt trước, giữ đúng QR/ledger/audit hiện hành	NOT_RUN			
+TC15	Hoàn tác lần chuyển chẵn/lẻ cuối	phục hồi cuộn chẵn, không đếm trùng cuộn lẻ	NOT_RUN			
+TC16	Nháp B3 180, DB 200, C# xuất	xuất 200; nháp còn; khi lưu B3 bị chặn	NOT_RUN			
+TC17	Hủy B4 trong khi còn nháp B3	nháp giữ nguyên; tính lại, lưu được nếu hợp lệ	NOT_RUN			
+TC18	Nháp B3 A, đổi B4 B độc lập	B4 thành công, nháp A không mất; A lưu được sau kiểm tra nếu không ảnh hưởng	NOT_RUN			
+TC19	Nháp A ảnh hưởng B vừa xuất	B4 thành công, lưu A bị chặn	NOT_RUN			
+TC20	C# và Android ghi đồng thời	giao dịch hợp lệ đầu tiên được ghi, giao dịch sau kiểm tra lại; không ghi đè	NOT_RUN			
+TC21	DB lỗi giữa giao dịch	rollback toàn bộ, không mất nháp, không báo thành công giả	NOT_RUN			
+TC22	Cuộn nguồn HET còn lưu	vẫn hiện nếu không tích Gồm hết tồn	NOT_RUN			
+TC23	Nguồn và lưu đều 0	lọc theo cbxKieuTon, giữ dòng bất thường	NOT_RUN			
+TC24	2 cuộn chẵn ×500: lấy nguyên một, cắt 200 từ cuộn kia	nguồn 300, lưu 700, tổng 1000; xuất nguyên tổng 500; xuất đoạn tổng 300	NOT_RUN			
+TC25	LichSuCat.id trùng LichSuLayCuon.id	xử lý đúng loại, không đếm/cập nhật nhầm	NOT_RUN			
+TC26	Tìm theo SP/LOT/cuộn, bảng, chi tiết, Excel	cùng số theo cùng phạm vi/snapshot; không cộng trùng chuyển chẵn-lẻ	NOT_RUN			
+TC27	5 đoạn có chiều dài lệch, xuất đủ	hoàn thành theo 5/5, chỉ cảnh báo chiều dài	NOT_RUN			
+TC28	2A/3B, số lượng tổng đúng nhưng phân bố sai	không hoàn thành	NOT_RUN			
+TC29	Hủy xuất một đoạn đã hoàn thành	tiến độ giảm; trạng thái hoàn thành suy ra lại	NOT_RUN			
+TC30	B1 sửa nguồn đã dùng; B2 xóa phần chưa thực hiện	bảo vệ phần có phụ thuộc; chỉ giải phóng phần hợp lệ	NOT_RUN			
+TC31	In một/nhiều/tất cả tem hợp lệ	không thay đổi lịch sử/tồn/cờ; đúng QR và dữ liệu	NOT_RUN			
+TC32	Sửa mốc, in lại; quét QR cũ	QR mới khớp, tem cũ sai bị Android từ chối sau TODO	NOT_RUN			
+TC33	Hủy B4 đơn thuần rồi in lại	QR giữ nguyên nếu dữ liệu QR không đổi	NOT_RUN			
+TC34	Migration 0/8, partial, 8/8	áp một lần, partial dừng, 8/8 xác minh không áp lại	NOT_RUN			
+TC35	Bản sao lịch sử cũ default 0	báo đúng số lưu theo dữ liệu test, ghi rõ nguy cơ 33.701m, không gọi là tồn thực tế đã đối soát	NOT_RUN			
+TC36	Reset DB test theo phạm vi duyệt	giữ danh mục/quyền/cấu hình, FK/index/version hợp lệ; DB gốc không đổi	NOT_RUN			
+TC37	Xác nhận xuất khác kế hoạch trên Android	cảnh báo Yes/No, Yes thành công nếu đúng liên kết/QR; No không ghi (TODO)	NOT_RUN			
+TC38	Android mất phản hồi rồi C# hủy/xác nhận lại	không replay mù hoặc suy đoán request, đối chiếu trạng thái (TODO)	NOT_RUN			
+TC39	SoLuong legacy >1 hoặc thiếu QR lấy nguyên	không giả chia thành nhiều kiện, cảnh báo/chặn xác nhận từng kiện	NOT_RUN			
+TC40	Đổi ngày _TP / báo cáo sau hủy xuất	không phát triển lọc ngày; B5 hiện trạng tại lần truy vấn	NOT_RUN			

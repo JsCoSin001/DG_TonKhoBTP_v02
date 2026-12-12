@@ -1,0 +1,3 @@
+PASS: B4 flag/actor/UTC, stale, cancellation, rollback, B3 direct and indirect protection, Q08 mismatch
+PASS: TAKE export/cancel, same-id kind separation and legacy QR protection
+PASS: cross-plan exported dependency blocks the whole B3 edit and names the relevant plan

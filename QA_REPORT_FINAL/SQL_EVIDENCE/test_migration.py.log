@@ -1,0 +1,14 @@
+In C:\Users\NK-Group\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\__editable__.trading_analytics-0.1.0.pth: D:\Personal_Project\BTC_Laragon\TradingAnalytics\src does not exist; skipping sys.path append
+test_01_legacy_defaults_and_rows (__main__.MigrationTests.test_01_legacy_defaults_and_rows) ... ok
+test_02_partial_all_counts_stop (__main__.MigrationTests.test_02_partial_all_counts_stop) ... ok
+test_03_repeat_no_write (__main__.MigrationTests.test_03_repeat_no_write) ... ok
+test_04_malformed_eight_columns (__main__.MigrationTests.test_04_malformed_eight_columns) ... ok
+test_05_constraints_and_valid_cycle_both_tables (__main__.MigrationTests.test_05_constraints_and_valid_cycle_both_tables) ... ok
+test_06_ddl_failure_rollback (__main__.MigrationTests.test_06_ddl_failure_rollback) ... ok
+test_07_reject_bad_metadata_already_migrated (__main__.MigrationTests.test_07_reject_bad_metadata_already_migrated) ... ok
+test_08_version_triggers (__main__.MigrationTests.test_08_version_triggers) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.219s
+
+OK

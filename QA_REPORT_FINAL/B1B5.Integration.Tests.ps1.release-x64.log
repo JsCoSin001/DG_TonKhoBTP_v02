@@ -1,0 +1,12 @@
+PASS B5 and Excel projection (source/waiting/total/reserved/available): 500/0/500/0/500
+PASS B5 and Excel projection (source/waiting/total/reserved/available): 500/0/500/200/300
+PASS B5 and Excel projection (source/waiting/total/reserved/available): 300/200/500/0/300
+PASS B5 and Excel projection (source/waiting/total/reserved/available): 300/0/300/0/300
+PASS B5 and Excel projection (source/waiting/total/reserved/available): 300/200/500/0/300
+PASS B5 and Excel projection (source/waiting/total/reserved/available): 300/0/300/0/300
+PASS B5 and Excel projection (source/waiting/total/reserved/available): 320/180/500/0/320
+PASS B5 and Excel projection (source/waiting/total/reserved/available): 320/180/500/280/40
+PASS B5 and Excel projection (source/waiting/total/reserved/available): 320/180/500/280/40
+PASS B5 and Excel projection (source/waiting/total/reserved/available): 320/180/500/0/320
+PASS B5 and Excel projection (source/waiting/total/reserved/available): 500/0/500/200/300
+PASS: isolated B1 receipt, B2 save/progress, local B3 fixture and B4 export/cancel/re-export

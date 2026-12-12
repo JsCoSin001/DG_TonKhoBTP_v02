@@ -1,0 +1,6 @@
+PASS snapshot source_m = 3244186
+PASS snapshot waiting_m = 33701
+PASS snapshot inventory_m = 3277887
+PASS snapshot reserved_m = 2144
+PASS snapshot available_m = 3242042
+PASS snapshot stock, exhausted reel with waiting stock, integrity_check and foreign_key_check

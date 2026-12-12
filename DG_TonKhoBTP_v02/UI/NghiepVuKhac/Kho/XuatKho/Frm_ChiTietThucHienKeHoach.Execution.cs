@@ -414,11 +414,21 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
         {
             var row = SelectedRow();
             if (_binding || _saving || row == null || !row.Done || !row.ExportFlag.HasValue || !_snapshot.EditingEnabled) return;
-            int target = Equals(cbxTrangThaiXuatKho.SelectedItem, "Đã xuất kho") ? 1 : 0;
+            int? selectedFlag = cbxTrangThaiXuatKho.SelectedItem switch
+            {
+                "Đã xuất kho" => 1,
+                "Chưa xuất kho" => 0,
+                _ => (int?)null
+            };
+            if (!selectedFlag.HasValue) { BindSelected(); return; }
+            int target = selectedFlag.Value;
             if (target == row.ExportFlag.Value) return;
             var request = new ExecutionExportRequest { Query = _snapshot.Query, Kind = row.Kind, HistoryId = row.HistoryId,
                 ExpectedFlag = row.ExportFlag.Value, TargetFlag = target, ExpectedFactoryVersion = _snapshot.Versions["FACTORY"], ExpectedRow = row };
-            string prompt = target == 1 ? "Xác nhận xuất kho " + (row.ActualCutLength ?? row.Length) + " m?" : "Hủy xác nhận xuất kho?";
+            string item = row.Kind == "CUT" ? "đoạn #" + row.DetailId : "cuộn #" + row.HistoryId;
+            string product = _productName.Length == 0 ? "Sản phẩm #" + _snapshot.Query.ItemId : _productName;
+            string action = target == 1 ? "Xác nhận xuất kho" : "Hủy xác nhận xuất kho";
+            string prompt = action + " cho " + product + ", " + item + " (" + (row.ActualCutLength ?? row.Length) + " m)?";
             if (target == 1 && row.ActualCutLength.HasValue && row.ActualCutLength.Value != row.Length)
                 prompt += Environment.NewLine + "Cảnh báo: thực tế " + row.ActualCutLength.Value + " m khác kế hoạch " + row.Length + " m.";
             if (Ask(prompt, MessageBoxButtons.YesNo) != DialogResult.Yes) { BindSelected(); return; }
@@ -436,7 +446,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                         var draft = new ExecutionEditDraft(result.NewSnapshot);
                         foreach (var edit in _draft.RowEdits.Values) draft.SetRowEdit(edit);
                         foreach (var edit in _draft.ReelEdits.Values) draft.SetReelEdit(edit);
-                        _snapshot = result.NewSnapshot; _draft = draft; _changeId = Guid.NewGuid(); BindAll();
+                        _snapshot = result.NewSnapshot; _draft = draft; _changeId = Guid.NewGuid();
                     }
                     else { message = "Đã cập nhật B4. Không tải được dữ liệu mới; vui lòng đóng/mở lại trước khi thao tác tiếp."; _snapshot.EditingEnabled = false; }
                 }
@@ -446,7 +456,13 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             finally
             {
                 _saving = false;
-                if (!IsDisposed) { grvDsChiTietCuon.Enabled = true; BindAll(); ShowError(message); }
+                if (!IsDisposed)
+                {
+                    grvDsChiTietCuon.Enabled = true;
+                    BindAll();
+                    Changed();
+                    ShowError(message);
+                }
             }
             if (!IsDisposed && conflict && Ask("Dữ liệu đã thay đổi. Tải lại để đối chiếu và giữ bản nháp B3?", MessageBoxButtons.YesNo)==DialogResult.Yes) ReloadPreservingDraft();
         }

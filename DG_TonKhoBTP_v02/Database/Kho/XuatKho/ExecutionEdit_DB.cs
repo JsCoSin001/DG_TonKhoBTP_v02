@@ -39,6 +39,11 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
         private static ExecutionDetailSnapshot LoadForEditor(SQLiteConnection conn, SQLiteTransaction tx, ExecutionDetailQuery query)
         {
             var snapshot = Load(conn, tx, query);
+            if (snapshot.EditingEnabled)
+            {
+                try { ValidateActor(conn, tx); }
+                catch (ExecutionEditException) { snapshot.EditingEnabled = false; }
+            }
             if (snapshot.Rows.Any(x => x.CutSequence > 0)) snapshot.CutContext = UndoContext(conn, tx, snapshot, false);
             return snapshot;
         }

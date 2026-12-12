@@ -8,6 +8,15 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 public static class EEDesignedFormDriver {
+    public static void CommitSelection(ComboBox combo) {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+        try {
+            typeof(ComboBox).GetMethod("OnSelectionChangeCommitted", BindingFlags.Instance|BindingFlags.NonPublic)
+                .Invoke(combo, new object[] { System.EventArgs.Empty });
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); }
+    }
     public static Task<bool> StartSave(Form form) {
         var previous = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
@@ -25,13 +34,14 @@ function Save-Form {
     return $task.GetAwaiter().GetResult()
 }
 $failed=0
-foreach($name in @('Binding','Input','ReasonSave','MarkerConfirm','MarkerSave','Conflict','IdenticalReload','Undo','Conversion','Whole','Closing','Rollback')) {
+foreach($name in @('Binding','Input','ExportDraft','ExportReadOnly','ReasonSave','MarkerConfirm','MarkerSave','Conflict','IdenticalReload','Undo','Conversion','Whole','Closing','Rollback')) {
     if($Case -ne 'All' -and $Case -ne $name){continue}
     $path=$null;$form=$null;$empty=$null
     try {
         $path=New-ExecutionEditFixture;$null=Add-EETestCut $path
         Invoke-EESql "UPDATE B3TinhNangDuLieu SET ChoPhepSua=1 WHERE Ten='EXECUTION_EDIT';"
         if($name -eq 'Input'){Invoke-EESql 'UPDATE KeHoachCatChiTiet SET ChieuDaiCanCat=140 WHERE id=60'}
+        if($name -eq 'ExportReadOnly'){Invoke-EESql "UPDATE users SET is_active=0 WHERE username='editor'"}
         $q=New-EEObject 'ExecutionDetailQuery' @([long]1,[long]40,$null,[long]70)
         if($name -eq 'Conversion') {
             $converted=Invoke-EEB3 $path cut @{raw_qr='cuontp;MB001;1000;DESIGNED-CONVERT';ke_hoach_id=1;ke_hoach_hang_id=40;group_id=51;detail_id=62;end_value=1000;direction=1;operation_token='44444444-4444-4444-8444-444444444444'}
@@ -72,7 +82,7 @@ foreach($name in @('Binding','Input','ReasonSave','MarkerConfirm','MarkerSave','
             Assert-EE ((Control 'lblTenSP').Text -eq 'Actual product') 'Header shows the product passed from the clicked planning row'
             $scopeHeader=(Control 'lblThongTinSP').Text
             Assert-EE ($scopeHeader.Contains('LE-001') -and $scopeHeader.Contains('650') -and $scopeHeader.Contains('1/2')) 'Header identifies the selected partial reel, current stock and scoped execution progress'
-            Assert-EE ($grid.Rows.Count -eq 2 -and $grid.Columns.Count -eq 6) 'Designer grid shows all execution rows and six existing columns'
+            Assert-EE ($grid.Rows.Count -eq 2 -and $grid.Columns.Count -eq 7 -and $grid.Columns['colXuatKho'].ReadOnly) 'TK03: both execution rows and the read-only export status column are shown'
             foreach($key in $captions.Keys){Assert-EE ((Control $key).Text -eq $captions[$key]) ('Static label unchanged: '+$key)}
             Assert-EE ($person.SelectedValue -eq 'worker') 'Selected executed row binds performer'
             Assert-EE (-not (Control 'dtNgayThucHien').Enabled) 'Stored date and time cannot be edited'
@@ -88,15 +98,55 @@ foreach($name in @('Binding','Input','ReasonSave','MarkerConfirm','MarkerSave','
         }
         elseif($name -eq 'Input') {
             $reason.Text='Check actual marks'
-            foreach($invalid in @('','abc','-1','2147483648','10')){
+            foreach($invalid in @('','abc','-1','2147483648','0')){
                 $length.Text=$invalid
                 Assert-EE (-not (Save-Form)) ('Invalid cut length refused: '+$invalid)
-                Assert-EE ($errorLabel.Text.Contains('140 m') -and $length.Text -eq $invalid) 'The length error takes priority over the warning and preserves the input'
+                Assert-EE ($errorLabel.Text.Contains('#60') -and $length.Text -eq $invalid) 'The length error identifies the segment and preserves the input'
                 Assert-EE ((Get-EEScalar 'SELECT SoCuoi FROM TonCuonLe WHERE id=70') -eq 650) 'Invalid input never writes or reuses an older valid draft'
             }
             $length.Text='140';Assert-EE ((Control 'tbxSoDau_Sua').Text -eq '0' -and $end.Text -eq '660') 'Cut length changes only the end from the pre-cut range'
             $grid.CurrentCell=$grid.Rows[1].Cells[0];$grid.CurrentCell=$grid.Rows[0].Cells[0]
             Assert-EE ($end.Text -eq '660' -and $length.Text -eq '140') 'Cut draft survives selecting another segment'
+        }
+        elseif($name -eq 'ExportDraft') {
+            $combo=Control 'cbxTrangThaiXuatKho'
+            Assert-EE ($combo.Enabled -and $combo.SelectedIndex -eq 1) 'An unexported CUT binds to the second Designer entry'
+            $grid.CurrentCell=$grid.Rows[1].Cells[0]
+            Assert-EE (-not $combo.Enabled -and $combo.SelectedIndex -eq -1) 'Pending CUT cannot export'
+            $grid.CurrentCell=$grid.Rows[0].Cells[0]
+            $reason.Text='Keep the Q22 draft'
+            $length.Text='140'
+            $script:DialogAnswer=[Windows.Forms.DialogResult]::No
+            $combo.SelectedIndex=0
+            Assert-EE ((Get-EEScalar 'SELECT FlgXuatKho FROM LichSuCat') -eq 0) 'Programmatic binding does not write'
+            [EEDesignedFormDriver]::CommitSelection($combo)
+            Assert-EE ($combo.SelectedIndex -eq 1 -and $length.Text -eq '140') 'No restores the live flag and keeps draft'
+            Assert-EE ($script:Dialogs[0].Contains('150 m') -and $script:Dialogs[0].Contains('Actual product') -and $script:Dialogs[0].Contains('#60')) 'B4 prompt identifies persisted meters, product and segment'
+            Assert-EE ((Get-EEScalar 'SELECT FlgXuatKho FROM LichSuCat') -eq 0) 'No does not write'
+            $script:DialogAnswer=[Windows.Forms.DialogResult]::Yes
+            foreach($target in @(1,0)) {
+                $combo.SelectedIndex=1-$target
+                [EEDesignedFormDriver]::CommitSelection($combo)
+                $deadline=[DateTime]::UtcNow.AddSeconds(12)
+                while(-not $combo.Enabled -and [DateTime]::UtcNow -lt $deadline){[Windows.Forms.Application]::DoEvents();Start-Sleep -Milliseconds 10}
+                Assert-EE ($combo.Enabled -and $combo.SelectedIndex -eq (1-$target)) 'B4 completes and rebinds the new flag'
+                Assert-EE ((Get-EEScalar 'SELECT FlgXuatKho FROM LichSuCat') -eq $target) 'B4 writes immediately after Yes'
+                Assert-EE ((Get-EEScalar 'SELECT ChieuDaiCat FROM LichSuCat') -eq 150) 'B4 uses saved length instead of draft'
+                Assert-EE ($reason.Text -eq 'Keep the Q22 draft' -and $length.Text -eq '140' -and $grid.CurrentRow.Tag.DetailId -eq 60) 'Q22 keeps text, reason and row key'
+                if($target -eq 1) {
+                    Assert-EE ($length.ReadOnly -and -not $person.Enabled -and $grid.CurrentRow.Cells['colTrangThai'].ReadOnly) 'Exported CUT locks B3 changes'
+                    Assert-EE (-not (Save-Form)) 'Draft cannot overwrite the exported CUT'
+                }
+            }
+            Assert-EE (Save-Form) 'Cancellation lets the retained draft save after revalidation'
+            Assert-EE ((Get-EEScalar 'SELECT ChieuDaiCat FROM LichSuCat') -eq 140) 'B3 persists the retained draft only after explicit Save'
+        }
+        elseif($name -eq 'ExportReadOnly') {
+            $combo=Control 'cbxTrangThaiXuatKho'
+            Assert-EE (-not $combo.Enabled -and $combo.SelectedIndex -eq 1) 'A revoked actor sees export status and cannot operate it'
+            $combo.SelectedIndex=0
+            [EEDesignedFormDriver]::CommitSelection($combo)
+            Assert-EE ($script:Dialogs.Count -eq 0 -and (Get-EEScalar 'SELECT FlgXuatKho FROM LichSuCat') -eq 0) 'A read-only editor never prompts or writes'
         }
         elseif($name -eq 'ReasonSave') {
             $person.SelectedValue='inactive'

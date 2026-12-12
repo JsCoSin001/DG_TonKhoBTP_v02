@@ -366,7 +366,7 @@ UPDATE DanhSachMaSP SET Ten='C 1.02',DonVi='M' WHERE id=1;UPDATE TTThanhPham SET
                     SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
                     Call(uc,"btnBCSX_Click",null,EventArgs.Empty);
                     var clock=Stopwatch.StartNew();
-                    while(clock.ElapsedMilliseconds<12000 && (g.Rows.Count==0 || CountWaiting()>0) && messages.Count==0) Pump(25);
+                    while(clock.ElapsedMilliseconds<12000 && (g.Rows.Count==0 || CountWaiting()!="0") && messages.Count==0) Pump(25);
                 }
                 return (g.Rows.Count>0)+","+CountWaiting();}});
         Test("11-04","A valid real partial reel renders the measured source meters in the grid","True",()=>{

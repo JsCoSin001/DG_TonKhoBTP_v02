@@ -27,6 +27,11 @@ try {
     Assert-EE (-not (Invoke-EE 'SetExportStatus' @($rq)).Success) 'Stale retry cannot write again'
     $s=Invoke-EE 'Load' @($q); $r=New-EERequest $s; Add-EEUndo $r $second
     Assert-EE (-not (Invoke-EE 'Save' @($r)).Success) 'Exported undo denied in DB'
+    $r=New-EERequest $s
+    $performer=New-EEObject 'ExecutionRowEdit'
+    $performer.OperationToken=$second; $performer.NewPerformerUsername='inactive'; $performer.Reason='INFO'; $performer.Note='RC01'
+    $r.RowEdits.Add($performer)
+    Assert-EE (-not (Invoke-EE 'Preview' @($r)).Valid -and -not (Invoke-EE 'Save' @($r)).Success) 'Exported performer edit is denied in preview and save'
     $r=New-EERequest $s; $edit=New-EEObject 'CutLengthEdit'; $edit.OperationToken=$first; $edit.Length=140; $edit.Direction=1; $edit.Note='QA'; $r.CutEdits.Add($edit)
     Assert-EE (-not (Invoke-EE 'Preview' @($r)).Valid) 'Dependent exported cut denied in preview'
     Assert-EE (-not (Invoke-EE 'Save' @($r)).Success) 'Dependent exported cut denied in save'

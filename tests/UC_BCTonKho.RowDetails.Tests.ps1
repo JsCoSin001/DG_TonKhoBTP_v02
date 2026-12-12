@@ -405,6 +405,13 @@ INSERT INTO KeHoachCatChiTiet(id,KeHoachCatNhom_ID,ChieuDaiCanCat) VALUES(67,52,
             Wait-Ui { $grid.Columns.Contains('Button_ExcelMoi') -and $grid.Rows.Count -gt 0 } 'Report button did not render inventory rows'
             $headers = 'Tên sản phẩm|Mã|Đvị|LOT / Mã cuộn|Loại|Số cuộn|Chiều dài 1C|Tồn nguồn (m)|Lưu kho (m)|Tổng tồn (m)|Đặt trước (m)|Tồn khả dụng (m)|Số đầu|Số cuối|Thao tác'
             Assert-Equal ($grid.Columns.HeaderText -join '|') $headers 'Report uses the agreed columns'
+            $beforeDateChange=(@($grid.Rows | ForEach-Object {$_.Tag.ChieuDaiTongTon}) -join ',')
+            (Get-UiControl $control 'dtBatDau_TP').Value=[DateTime]'2000-01-01'
+            (Get-UiControl $control 'dt_KetThuc_TP').Value=[DateTime]'2000-01-02'
+            [Threading.SynchronizationContext]::SetSynchronizationContext([Windows.Forms.WindowsFormsSynchronizationContext]::new())
+            $sameReport=$control.TonKho_Excel($false)
+            Wait-Ui { $sameReport.IsCompleted } 'Current stock report should finish independently of TP dates'
+            Assert-Equal (@($grid.Rows | ForEach-Object {$_.Tag.ChieuDaiTongTon}) -join ',') $beforeDateChange 'Q04: TP date changes do not filter current stock'
             $reportWidths = $grid.Columns.Width -join ','
             $reportHeights = "$($grid.ColumnHeadersHeight)/$($grid.Rows[0].Height)"
             $grid.Sort($grid.Columns['MaSP_ExcelMoi'], [ComponentModel.ListSortDirection]::Descending)

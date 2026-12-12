@@ -63,8 +63,13 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             foreach (var pair in cuts.Remaining)
             {
                 var stock = ReadStockAndReservations(conn, tx, pair.Key);
-                if (stock.Rows.Count != 1 || N(stock.Rows[0], "Reserved") > pair.Value.Length)
-                    throw new ExecutionEditException("REEL:" + pair.Key, "Tồn sau điều chỉnh nhỏ hơn chiều dài đã đặt trước của cuộn.");
+                if (stock.Rows.Count != 1)
+                    throw new ExecutionEditException("REEL:" + pair.Key, "Không tìm thấy cuộn để đối chiếu chiều dài đã đặt trước.");
+                var row = stock.Rows[0];
+                long shortfall = N(row, "Reserved") - pair.Value.Length;
+                if (shortfall > 0)
+                    throw new ExecutionEditException("REEL:" + pair.Key,
+                        $"Cuộn {T(row, "MaCuon")} thiếu {shortfall} m so với chiều dài đã đặt trước sau điều chỉnh.");
             }
         }
 

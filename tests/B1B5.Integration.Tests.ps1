@@ -127,12 +127,20 @@ INSERT INTO DanhSachMaSP(id,Ten,Ma,Ten_KhongDau,KieuSP) VALUES(2,'RC01 integrati
 
     $context=$planning.GetMethod('LayKeHoachTheoMaVoiPhienBan').Invoke($null,@('RC01-INTEGRATION'))
     $pending=@($context.Rows | Where-Object TonCuonLe_ID -eq $reelId)[0]
-    $pending.ChuoiChieuDaiCat='50'
+    $pending.ChuoiChieuDaiCat='280'
     $plan.KeHoach_IDDuKien=$planId; $plan.ExpectedExecutionRevision=$context.ExecutionRevision
     $plan.DongCanLuu.Clear(); $plan.DongCanLuu.Add($pending)
     $saved=$planning.GetMethod('LuuKeHoachBatch').Invoke($null,@($plan))
     Assert-EE $saved.ThanhCong "Add pending length without changing B3: $($saved.Loi)"
-    Assert-Stock '320/180/500/50/270'
+    Assert-Stock '320/180/500/280/40'
+    $insufficient=New-EERequest (Invoke-EE 'Load' @($query))
+    $tooLong=New-EEObject 'CutLengthEdit'
+    $tooLong.OperationToken=$edit.OperationToken; $tooLong.Length=250; $tooLong.Direction=1; $tooLong.Note='Reserve regression'
+    $insufficient.CutEdits.Add($tooLong)
+    $preview=Invoke-EE 'Preview' @($insufficient)
+    $rejected=Invoke-EE 'Save' @($insufficient)
+    Assert-EE (-not $preview.Valid -and -not $rejected.Success -and $rejected.Message.Contains('30')) "A 30m reservation shortage blocks the complete edit: $($rejected.Message)"
+    Assert-Stock '320/180/500/280/40'
     $blocked=$false
     try {$receipts::XoaMotDong($receipt)} catch [InvalidOperationException] {$blocked=$true}
     Assert-EE $blocked 'B1 cannot delete a receipt referenced by execution history'

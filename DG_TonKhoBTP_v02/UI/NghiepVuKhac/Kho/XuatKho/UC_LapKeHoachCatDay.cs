@@ -1,4 +1,4 @@
-﻿using DG_TonKhoBTP_v02.Database.Kho.XuatKho;
+using DG_TonKhoBTP_v02.Database.Kho.XuatKho;
 using DG_TonKhoBTP_v02.Models;
 using DG_TonKhoBTP_v02.Models.Kho.XuatKho;
 using DG_TonKhoBTP_v02.UI.Helper;
@@ -36,7 +36,6 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
         private const string COL_TRANG_THAI = "colTrangThai";
         private const string COL_CHI_TIET = "colChiTiet";
         private const string COL_XOA = "colXoa";
-        private const string COL_IN_TEM = "colInTem";
 
         private static readonly Color MauXoa = Color.FromArgb(220, 53, 69);
         private static readonly Color MauDisabled = Color.FromArgb(200, 200, 200);
@@ -291,11 +290,6 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 FlatStyle = FlatStyle.Flat
             });
 
-            grvKetQuaTimKiem.Columns.Add(new DataGridViewButtonColumn
-            {
-                Name = COL_IN_TEM, HeaderText = "In tem", Width = 90,
-                UseColumnTextForButtonValue = false, FlatStyle = FlatStyle.Flat
-            });
             // Nút xóa
             grvKetQuaTimKiem.Columns.Add(new DataGridViewButtonColumn
             {
@@ -349,7 +343,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
 
         private static bool LaCotNutThaoTac(string cot)
         {
-            return cot == COL_CAT_LE || cot == COL_CHI_TIET || cot == COL_XOA || cot == COL_IN_TEM;
+            return cot == COL_CAT_LE || cot == COL_CHI_TIET || cot == COL_XOA;
         }
 
         // Chỉ làm mới ô cũ và ô mới khi con trỏ chuyển trạng thái hover.
@@ -774,7 +768,6 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             row.Cells[COL_CHI_TIET].Value = model.DaTonTaiTrongDB ? "Chi tiết" : "—";
             row.Cells[COL_CAT_LE].Value = TaoNhanNutCatLe(model);
             row.Cells[COL_XOA].Value = "Xóa";
-            row.Cells[COL_IN_TEM].Value = "In tem";
         }
 
         private void ApDungTrangThaiDong( DataGridViewRow row, LapKeHoachCatDay_GridRow model)
@@ -812,7 +805,6 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 model.DaTonTaiTrongDB && _keHoachId.HasValue && model.KeHoachHang_ID.HasValue,
                 Color.FromArgb(45, 107, 180), Color.White);
 
-            StyleButtonCell(row.Cells[COL_IN_TEM], true, Color.FromArgb(45, 107, 180), Color.White);
             // 4. Nút Xóa
             bool deleteEnabled = !model.DaTonTaiTrongDB ||
                 (model.CanEdit && model.CanDelete);
@@ -1241,10 +1233,6 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             {
                 await MoChiTietThucHienAsync(model);
             }
-            else if (col == COL_IN_TEM)
-            {
-                await MoDanhSachInTemAsync(model);
-            }
             else if (col == COL_CAT_LE)
             {
                 MoPopupCatLe(gridRow, model);
@@ -1253,57 +1241,6 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             {
                 XoaDongTrenGiaoDien(model);
             }
-        }
-
-        private bool _dangInTem;
-        private async Task MoDanhSachInTemAsync(LapKeHoachCatDay_GridRow model)
-        {
-            if (_dangInTem || _loadingPlan || _dangLuu) return;
-            _dangInTem=true;
-            try
-            {
-                long? planId=_keHoachId;
-                var list=await Task.Run(()=>ExecutionEdit_DB.ReadPrintItems(planId,model));
-                if (list.Warnings.Count>0)
-                    MessageBox.Show(this,string.Join(Environment.NewLine,list.Warnings.Take(12)) + (list.Warnings.Count>12?"\nCòn "+(list.Warnings.Count-12)+" cảnh báo.":""),"Tem không đủ điều kiện",MessageBoxButtons.OK,MessageBoxIcon.Warning);
-                if(list.Items.Count==0){MessageBox.Show(this,"Không có tem đủ điều kiện in.");return;}
-                var menu=new ContextMenuStrip(); bool allowClose=false;
-                var selected=new List<(ToolStripMenuItem Item, ExecutionPrintItem Data)>();
-                var reason=new ToolStripTextBox { ToolTipText="Lý do in lại kiện đã xuất (không lưu DB)" };
-                menu.Items.Add(new ToolStripLabel("Lý do in lại kiện đã xuất (nếu có)")); menu.Items.Add(reason);
-                async Task PrintAsync(bool all)
-                {
-                    var items=selected.Where(x=>all || x.Item.Checked).Select(x=>x.Data).ToList();
-                    if(items.Count==0){MessageBox.Show(this,"Chọn ít nhất một tem.");return;}
-                    if(items.Any(x=>x.Exported) && string.IsNullOrWhiteSpace(reason.Text)){MessageBox.Show(this,"Nhập lý do in lại kiện đã xuất.");return;}
-                    string text="In "+items.Count+" tem từ dữ liệu đã lưu?"+(items.Any(x=>x.Exported)?"\nCó tem đã xuất kho. Lý do: "+reason.Text:"");
-                    if(MessageBox.Show(this,text,"Xác nhận in",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
-                    allowClose=true; menu.Close(); _dangInTem=true;
-                    int printed=0;
-                    try
-                    {
-                        var fresh=await Task.Run(()=>ExecutionEdit_DB.ReadPrintItems(planId,model));
-                        if(items.Any(i=>!fresh.Items.Any(f=>f.Key==i.Key && f.Fingerprint==i.Fingerprint)))
-                            throw new InvalidOperationException("Dữ liệu tem đã thay đổi. Tra lại trước khi in.");
-                        foreach(var i in items){DG_TonKhoBTP_v02.Printer.PrintHelper.PrintLabel(i.Label);printed++;}
-                        MessageBox.Show(this,"Đã gửi "+printed+" tem đến máy in.");
-                    }
-                    catch(Exception ex){MessageBox.Show(this,"Đã gửi "+printed+" tem; không tự in lại. "+ex.Message);}
-                    finally{_dangInTem=false;menu.Dispose();}
-                }
-                menu.Items.Add("In đã chọn",null,async (o,e)=>await PrintAsync(false));
-                menu.Items.Add("In tất cả",null,async (o,e)=>await PrintAsync(true));
-                menu.Items.Add(new ToolStripSeparator());
-                foreach(var i in list.Items)
-                {
-                    var item=new ToolStripMenuItem(i.Caption){CheckOnClick=true}; selected.Add((item,i));menu.Items.Add(item);
-                }
-                menu.Closing+=(o,e)=>{if(!allowClose && e.CloseReason==ToolStripDropDownCloseReason.ItemClicked)e.Cancel=true;};
-                menu.Closed+=(o,e)=>{if(!allowClose)menu.Dispose();};
-                menu.Show(Cursor.Position);
-            }
-            catch(Exception ex){MessageBox.Show(this,"Không đọc được danh sách tem: "+ex.Message);}
-            finally{_dangInTem=false;}
         }
 
         private async Task MoChiTietThucHienAsync(LapKeHoachCatDay_GridRow model)

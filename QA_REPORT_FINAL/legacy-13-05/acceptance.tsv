@@ -1,0 +1,2 @@
+﻿ID	Title	Expected	Actual	Status
+13-05	btnBCSX inventory branch loads real snapshot and removes inventory columns	True,True,False	True,True,False	PASS

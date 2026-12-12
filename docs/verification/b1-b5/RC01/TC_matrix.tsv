@@ -1,41 +1,41 @@
-﻿TC	Tình huống	Kết quả mong đợi	Trạng thái	Kết quả thực tế	Bằng chứng	Issue ID
-TC01	B1 nhập 500; B2 đặt 200	Nguồn 500, lưu 0, tổng 500, đặt 200, khả dụng 300	NOT_RUN			
-TC02	B3 cắt 200	Nguồn 300, lưu 200, tổng 500, đặt 0, khả dụng 300	NOT_RUN			
-TC03	B4 quét Android / xác nhận	Quét không đổi; xác nhận nguồn 300, lưu 0, tổng 300	NOT_RUN			
-TC04	C# xác nhận khi chưa xuất, rồi lặp	1 lần đổi; ghi đúng actor, UTC, note NULL; lần lặp không giảm tồn	NOT_RUN			
-TC05	C# hủy B4, rồi xác nhận lại	nguồn không đổi; hủy về lưu kho 200, metadata NULL; xuất lại ghi actor/time mới	NOT_RUN			
-TC06	No khi đổi cờ / load ComboBox	không ghi DB, lựa chọn đúng cờ, không mất nháp	NOT_RUN			
-TC07	Chưa B3/HUY/không quyền	khóa UI và từ chối ghi ở DB	NOT_RUN			
-TC08	Sửa người, chiều dài, mốc B3 đã xuất	chặn tất cả	NOT_RUN			
-TC09	Hoàn tác B3 đã xuất	chặn	NOT_RUN			
-TC10	Hủy B4 rồi sửa B3 200→180	nguồn 320, lưu 180, tổng 500 nếu chuỗi hợp lệ; kế hoạch 200 giữ nguyên	NOT_RUN			
-TC11	Sửa A ảnh hưởng mốc B đã xuất, kể cả khác kế hoạch	thông báo B và chặn, không ghi một phần	NOT_RUN			
-TC12	Sửa dòng không ảnh hưởng kiện đã xuất khác	cho phép nếu mọi điều kiện hợp lệ	NOT_RUN			
-TC13	B3 sau sửa thiếu đặt trước 30m	cảnh báo, từ chối lưu; DB không đổi	NOT_RUN			
-TC14	Hoàn tác B3 chưa xuất hợp lệ	hoàn trả nguồn, tái lập đặt trước, giữ đúng QR/ledger/audit hiện hành	NOT_RUN			
-TC15	Hoàn tác lần chuyển chẵn/lẻ cuối	phục hồi cuộn chẵn, không đếm trùng cuộn lẻ	NOT_RUN			
-TC16	Nháp B3 180, DB 200, C# xuất	xuất 200; nháp còn; khi lưu B3 bị chặn	NOT_RUN			
-TC17	Hủy B4 trong khi còn nháp B3	nháp giữ nguyên; tính lại, lưu được nếu hợp lệ	NOT_RUN			
-TC18	Nháp B3 A, đổi B4 B độc lập	B4 thành công, nháp A không mất; A lưu được sau kiểm tra nếu không ảnh hưởng	NOT_RUN			
-TC19	Nháp A ảnh hưởng B vừa xuất	B4 thành công, lưu A bị chặn	NOT_RUN			
-TC20	C# và Android ghi đồng thời	giao dịch hợp lệ đầu tiên được ghi, giao dịch sau kiểm tra lại; không ghi đè	NOT_RUN			
-TC21	DB lỗi giữa giao dịch	rollback toàn bộ, không mất nháp, không báo thành công giả	NOT_RUN			
-TC22	Cuộn nguồn HET còn lưu	vẫn hiện nếu không tích Gồm hết tồn	NOT_RUN			
-TC23	Nguồn và lưu đều 0	lọc theo cbxKieuTon, giữ dòng bất thường	NOT_RUN			
-TC24	2 cuộn chẵn ×500: lấy nguyên một, cắt 200 từ cuộn kia	nguồn 300, lưu 700, tổng 1000; xuất nguyên tổng 500; xuất đoạn tổng 300	NOT_RUN			
-TC25	LichSuCat.id trùng LichSuLayCuon.id	xử lý đúng loại, không đếm/cập nhật nhầm	NOT_RUN			
-TC26	Tìm theo SP/LOT/cuộn, bảng, chi tiết, Excel	cùng số theo cùng phạm vi/snapshot; không cộng trùng chuyển chẵn-lẻ	NOT_RUN			
-TC27	5 đoạn có chiều dài lệch, xuất đủ	hoàn thành theo 5/5, chỉ cảnh báo chiều dài	NOT_RUN			
-TC28	2A/3B, số lượng tổng đúng nhưng phân bố sai	không hoàn thành	NOT_RUN			
-TC29	Hủy xuất một đoạn đã hoàn thành	tiến độ giảm; trạng thái hoàn thành suy ra lại	NOT_RUN			
-TC30	B1 sửa nguồn đã dùng; B2 xóa phần chưa thực hiện	bảo vệ phần có phụ thuộc; chỉ giải phóng phần hợp lệ	NOT_RUN			
-TC31	In một/nhiều/tất cả tem hợp lệ	không thay đổi lịch sử/tồn/cờ; đúng QR và dữ liệu	NOT_RUN			
-TC32	Sửa mốc, in lại; quét QR cũ	QR mới khớp, tem cũ sai bị Android từ chối sau TODO	NOT_RUN			
-TC33	Hủy B4 đơn thuần rồi in lại	QR giữ nguyên nếu dữ liệu QR không đổi	NOT_RUN			
-TC34	Migration 0/8, partial, 8/8	áp một lần, partial dừng, 8/8 xác minh không áp lại	NOT_RUN			
-TC35	Bản sao lịch sử cũ default 0	báo đúng số lưu theo dữ liệu test, ghi rõ nguy cơ 33.701m, không gọi là tồn thực tế đã đối soát	NOT_RUN			
-TC36	Reset DB test theo phạm vi duyệt	giữ danh mục/quyền/cấu hình, FK/index/version hợp lệ; DB gốc không đổi	NOT_RUN			
-TC37	Xác nhận xuất khác kế hoạch trên Android	cảnh báo Yes/No, Yes thành công nếu đúng liên kết/QR; No không ghi (TODO)	NOT_RUN			
-TC38	Android mất phản hồi rồi C# hủy/xác nhận lại	không replay mù hoặc suy đoán request, đối chiếu trạng thái (TODO)	NOT_RUN			
-TC39	SoLuong legacy >1 hoặc thiếu QR lấy nguyên	không giả chia thành nhiều kiện, cảnh báo/chặn xác nhận từng kiện	NOT_RUN			
-TC40	Đổi ngày _TP / báo cáo sau hủy xuất	không phát triển lọc ngày; B5 hiện trạng tại lần truy vấn	NOT_RUN			
+TC	Tình huống	Kết quả mong đợi	Trạng thái	Kết quả thực tế	Bằng chứng	Issue ID
+TC01	B1 nhập 500; B2 đặt 200	Nguồn 500, lưu 0, tổng 500, đặt 200, khả dụng 300	PASS	Nhập 500 m và đặt 200 m qua API; 500/0/500/200/300.	B1B5.Integration	—
+TC02	B3 cắt 200	Nguồn 300, lưu 200, tổng 500, đặt 0, khả dụng 300	PASS	PHP bridge tạo B3 trên fixture; C# đọc 300/200/500/0/300.	B1B5.Integration	—
+TC03	B4 quét Android / xác nhận	Quét không đổi; xác nhận nguồn 300, lưu 0, tổng 300	PARTIAL	C# xuất và B5 đúng; bước quét và xác nhận Android chưa chạy.	B1B5.Integration; AD02–AD03	—
+TC04	C# xác nhận khi chưa xuất, rồi lặp	1 lần đổi; ghi đúng actor, UTC, note NULL; lần lặp không giảm tồn	PASS	Đúng actor/UTC, note NULL theo luồng, stale retry bị từ chối.	B1B5.Export	—
+TC05	C# hủy B4, rồi xác nhận lại	nguồn không đổi; hủy về lưu kho 200, metadata NULL; xuất lại ghi actor/time mới	PASS	Hủy xóa metadata, B5 phục hồi lưu kho; xác nhận lại thành công.	B1B5.Export; B1B5.Integration	—
+TC06	No khi đổi cờ / load ComboBox	không ghi DB, lựa chọn đúng cờ, không mất nháp	PASS	Load và No không ghi; giữ lựa chọn và nháp trên WinForms.	DesignedForm/ExportDraft	—
+TC07	Chưa B3/HUY/không quyền	khóa UI và từ chối ghi ở DB	PASS	UI khóa đối tượng chưa B3, kế hoạch HUY và tài khoản bị vô hiệu; API từ chối HUY và tài khoản mất quyền.	DesignedForm/ExportDraft,ExportReadOnly,ExportCancelledPlan	—
+TC08	Sửa người, chiều dài, mốc B3 đã xuất	chặn tất cả	PASS	Edit UI khóa người, chiều dài/mốc và Undo ở kiện đã xuất. API chặn sửa người và sửa chiều dài ảnh hưởng kiện xuất.	B1B5.Export; DesignedForm/ExportDraft	—
+TC09	Hoàn tác B3 đã xuất	chặn	PASS	API Save chặn hoàn tác đoạn đã xuất.	B1B5.Export	—
+TC10	Hủy B4 rồi sửa B3 200→180	nguồn 320, lưu 180, tổng 500 nếu chuỗi hợp lệ; kế hoạch 200 giữ nguyên	PASS	Hủy và sửa 200→180; nguồn 320, lưu 180, tổng 500.	B1B5.Integration; B1B5.Export	—
+TC11	Sửa A ảnh hưởng mốc B đã xuất, kể cả khác kế hoạch	thông báo B và chặn, không ghi một phần	PASS	Cùng cuộn nhưng khác kế hoạch, B4 xuất B rồi B3 sửa A bị chặn. Thông báo nêu mã kế hoạch bị tác động. Hash giữ nguyên.	B1B5.Export	—
+TC12	Sửa dòng không ảnh hưởng kiện đã xuất khác	cho phép nếu mọi điều kiện hợp lệ	PASS	Đổi người của A vẫn lưu được khi B cùng cuộn đã xuất và không bị tác động.	DesignedForm/ExportIndependentDraft	—
+TC13	B3 sau sửa thiếu đặt trước 30m	cảnh báo, từ chối lưu; DB không đổi	PASS	Tồn dự kiến 250 với đặt trước 280. Cảnh báo thiếu 30 m, Preview/Save từ chối và B5 không đổi.	B1B5.Integration	—
+TC14	Hoàn tác B3 chưa xuất hợp lệ	hoàn trả nguồn, tái lập đặt trước, giữ đúng QR/ledger/audit hiện hành	PASS	Undo khôi phục nguồn 500, tái lập đặt trước 200, không còn tem xuất của đoạn.	B1B5.Integration; ExecutionEdit.Undo	—
+TC15	Hoàn tác lần chuyển chẵn/lẻ cuối	phục hồi cuộn chẵn, không đếm trùng cuộn lẻ	PASS	Hồi quy undo thao tác chuyển lẻ và bảo toàn nguồn.	ExecutionEdit.Undo; ExecutionEdit.DesignedForm	—
+TC16	Nháp B3 180, DB 200, C# xuất	xuất 200; nháp còn; khi lưu B3 bị chặn	PASS	WinForms B4 ghi chiều dài đã lưu 150, giữ nháp 140 và chặn Save B3.	DesignedForm/ExportDraft	—
+TC17	Hủy B4 trong khi còn nháp B3	nháp giữ nguyên; tính lại, lưu được nếu hợp lệ	PASS	Hủy xuất giữ nháp 140 và cho lưu lại sau kiểm tra.	DesignedForm/ExportDraft	—
+TC18	Nháp B3 A, đổi B4 B độc lập	B4 thành công, nháp A không mất; A lưu được sau kiểm tra nếu không ảnh hưởng	PASS	Nháp đổi người ở A, xuất B, nháp A vẫn giữ và lưu được. Cờ B giữ nguyên.	DesignedForm/ExportIndependentDraft	—
+TC19	Nháp A ảnh hưởng B vừa xuất	B4 thành công, lưu A bị chặn	PASS	WinForms giữ nháp sửa A khi xuất B. Lưu nháp bị chặn vì sẽ đổi mốc kiện B đã xuất; lịch sử A và cờ B không đổi.	DesignedForm/ExportDependentDraft	—
+TC20	C# và Android ghi đồng thời	giao dịch hợp lệ đầu tiên được ghi, giao dịch sau kiểm tra lại; không ghi đè	PARTIAL	CrossApp tranh chấp với PHP bridge và bẫy phiên bản; Android hiện hành chưa chạy.	ExecutionEdit.CrossApp; AD06	—
+TC21	DB lỗi giữa giao dịch	rollback toàn bộ, không mất nháp, không báo thành công giả	PASS	Trigger của fixture buộc SQLite abort; cờ, metadata và phiên bản không đổi.	B1B5.Export; DesignedForm/Rollback	—
+TC22	Cuộn nguồn HET còn lưu	vẫn hiện nếu không tích Gồm hết tồn	PASS	Cuộn nguồn hết vẫn hiện nếu có lưu kho và bỏ tích Gồm hết tồn.	B1B5.Stock; B1B5.RealSnapshot	—
+TC23	Nguồn và lưu đều 0	lọc theo cbxKieuTon, giữ dòng bất thường	PASS	Bộ lọc loại hàng hết nguồn và lưu; cảnh báo vẫn giữ.	B1B5.Stock; B5 Acceptance	—
+TC24	2 cuộn chẵn ×500: lấy nguyên một, cắt 200 từ cuộn kia	nguồn 300, lưu 700, tổng 1000; xuất nguyên tổng 500; xuất đoạn tổng 300	PASS	B5 300/700/1000, xuất nguyên tổng 500, xuất đoạn tổng 300.	B1B5.Stock	—
+TC25	LichSuCat.id trùng LichSuLayCuon.id	xử lý đúng loại, không đếm/cập nhật nhầm	PASS	CUT và TAKE dùng cùng ID số, xuất/hủy độc lập.	B1B5.Export; B1B5.Stock	—
+TC26	Tìm theo SP/LOT/cuộn, bảng, chi tiết, Excel	cùng số theo cùng phạm vi/snapshot; không cộng trùng chuyển chẵn-lẻ	PASS	C# report/search và fixture UI/chi tiết; workbook kiểm tra năm ô số; snapshot và ID chuyển lẻ đối chiếu.	B5 Acceptance; B1B5.Stock; B1B5.RealSnapshot	—
+TC27	5 đoạn có chiều dài lệch, xuất đủ	hoàn thành theo 5/5, chỉ cảnh báo chiều dài	PASS	Đủ 5/5 kiện, thực tế 490 m và kế hoạch 500 m; chênh lệch không làm sai trạng thái hoàn thành.	B1B5.PlanProgress; B1B5.Export	—
+TC28	2A/3B, số lượng tổng đúng nhưng phân bố sai	không hoàn thành	PASS	Kế hoạch 2A/3B, lịch sử xuất 3A/2B vẫn có 5 cờ nhưng chỉ 4 liên kết đúng; kế hoạch chưa hoàn thành.	B1B5.PlanProgress	—
+TC29	Hủy xuất một đoạn đã hoàn thành	tiến độ giảm; trạng thái hoàn thành suy ra lại	PASS	Hủy B4 giảm tiến độ và suy ra chưa hoàn thành.	B1B5.Integration	—
+TC30	B1 sửa nguồn đã dùng; B2 xóa phần chưa thực hiện	bảo vệ phần có phụ thuộc; chỉ giải phóng phần hợp lệ	PASS	B1 chặn xóa nguồn có lịch sử; B2 chỉ xóa phần đặt trước 280 m chưa thực hiện và giữ đoạn đã cắt.	B1B5.Integration; TaoTonDau	—
+TC31	In một/nhiều/tất cả tem hợp lệ	không thay đổi lịch sử/tồn/cờ; đúng QR và dữ liệu	BLOCKED	Nguồn và CUT trả dữ liệu đúng trên fixture; chọn nhiều/in vật lý tạm dừng theo yêu cầu.	B1B5.PrintLabels; B1B5.Integration	—
+TC32	Sửa mốc, in lại; quét QR cũ	QR mới khớp, tem cũ sai bị Android từ chối sau TODO	PARTIAL	Sửa B3 sinh QR mới đúng chiều dài và mốc; từ chối tem cũ trên Android chờ AD04.	B1B5.Integration; AD04	—
+TC33	Hủy B4 đơn thuần rồi in lại	QR giữ nguyên nếu dữ liệu QR không đổi	PARTIAL	Chỉ hủy B4 giữ nguyên QR. Đọc tem không đổi hash SQLite. Thao tác in tạm dừng.	B1B5.Integration	—
+TC34	Migration 0/8, partial, 8/8	áp một lần, partial dừng, 8/8 xác minh không áp lại	PASS	Kiểm thử migration 0/8, partial, 8/8, rollback; runtime từ chối partial.	test_migration.py; ExecutionEdit.Schema	—
+TC35	Bản sao lịch sử cũ default 0	báo đúng số lưu theo dữ liệu test, ghi rõ nguy cơ 33.701m, không gọi là tồn thực tế đã đối soát	PASS	C# Release và SQL độc lập cùng 33.701 m lưu kho. Bản mẫu 175 lịch sử cắt, trạng thái test.	B1B5.RealSnapshot; oracle.json	—
+TC36	Reset DB test theo phạm vi duyệt	giữ danh mục/quyền/cấu hình, FK/index/version hợp lệ; DB gốc không đổi	BLOCKED	Phạm vi reset chưa được duyệt. Các ca ghi dùng fixture hoặc bản sao riêng.	—	—
+TC37	Xác nhận xuất khác kế hoạch trên Android	cảnh báo Yes/No, Yes thành công nếu đúng liên kết/QR; No không ghi (TODO)	BLOCKED	Android giữ TODO.	AD02–AD03	—
+TC38	Android mất phản hồi rồi C# hủy/xác nhận lại	không replay mù hoặc suy đoán request, đối chiếu trạng thái (TODO)	BLOCKED	Android giữ TODO.	AD07	—
+TC39	SoLuong legacy >1 hoặc thiếu QR lấy nguyên	không giả chia thành nhiều kiện, cảnh báo/chặn xác nhận từng kiện	PASS	C# từ chối xác nhận TAKE thiếu QR hoặc số lượng legacy >1; báo cáo B5 giữ số mét fixture hợp lệ.	B1B5.Export; test_stock_sql.py	—
+TC40	Đổi ngày _TP / báo cáo sau hủy xuất	không phát triển lọc ngày; B5 hiện trạng tại lần truy vấn	PASS	WinForms đổi ngày _TP vẫn cùng báo cáo hiện trạng. Sau hủy B4, lưu kho hiện hành được phục hồi.	RowDetails; B1B5.Integration	—

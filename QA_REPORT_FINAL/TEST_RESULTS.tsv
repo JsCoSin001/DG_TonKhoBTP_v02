@@ -1,0 +1,128 @@
+Suite	Case	Status	Evidence
+Windows runner	test_stock_sql.py	PASS	final-source-debug/logs/test_stock_sql.py.stderr.txt
+Windows runner	test_rc01_sql.py	PASS	final-source-debug/logs/test_rc01_sql.py.stderr.txt
+Windows runner	build	PASS	final-source-debug/logs/build.stdout.txt
+Windows runner	B1B5.Stock.Tests.ps1	PASS	final-source-debug/logs/B1B5.Stock.Tests.ps1.stdout.txt
+Windows runner	B1B5.Export.Tests.ps1	PASS	final-source-debug/logs/B1B5.Export.Tests.ps1.stdout.txt
+Windows runner	B1B5.LegacyLedger.Tests.ps1	PASS	final-source-debug/logs/B1B5.LegacyLedger.Tests.ps1.stdout.txt
+Windows runner	B1B5.PrintLabels.Tests.ps1	PASS	final-source-debug/logs/B1B5.PrintLabels.Tests.ps1.stdout.txt
+Windows runner	B1B5.Integration.Tests.ps1	PASS	final-source-debug/logs/B1B5.Integration.Tests.ps1.stdout.txt
+Windows runner	B1B5.PlanProgress.Tests.ps1	PASS	final-source-debug/logs/B1B5.PlanProgress.Tests.ps1.stdout.txt
+Windows runner	ExecutionEdit.DesignedForm.Tests.ps1	PASS	final-source-debug/logs/ExecutionEdit.DesignedForm.Tests.ps1.stdout.txt
+Windows runner	ExecutionEdit.Review.Tests.ps1	PASS	final-source-debug/logs/ExecutionEdit.Review.Tests.ps1.stdout.txt
+Windows runner	LapKeHoachCatDay.ChiTiet.Tests.ps1	PASS	final-source-debug/logs/LapKeHoachCatDay.ChiTiet.Tests.ps1.stdout.txt
+Windows runner	TaoTonDau.Tests.ps1	PASS	final-source-debug/logs/TaoTonDau.Tests.ps1.stdout.txt
+Windows runner	Inventory.NewEdit.Tests.ps1	PASS	final-source-debug/logs/Inventory.NewEdit.Tests.ps1.stdout.txt
+Windows runner	ExecutionEdit.Read.Tests.ps1	PASS	final-source-debug/logs/ExecutionEdit.Read.Tests.ps1.stdout.txt
+Windows runner	ExecutionEdit.Schema.Tests.ps1	PASS	final-source-debug/logs/ExecutionEdit.Schema.Tests.ps1.stdout.txt
+Windows runner	ExecutionEdit.MigrationTransaction.Tests.ps1	PASS	final-source-debug/logs/ExecutionEdit.MigrationTransaction.Tests.ps1.stdout.txt
+Windows runner	ExecutionEdit.Corrections.Tests.ps1	PASS	final-source-debug/logs/ExecutionEdit.Corrections.Tests.ps1.stdout.txt
+Windows runner	ExecutionEdit.CutLength.Tests.ps1	PASS	final-source-debug/logs/ExecutionEdit.CutLength.Tests.ps1.stdout.txt
+Windows runner	ExecutionEdit.Integrity.Tests.ps1	PASS	final-source-debug/logs/ExecutionEdit.Integrity.Tests.ps1.stdout.txt
+Windows runner	ExecutionEdit.UndoPlan.Tests.ps1	PASS	final-source-debug/logs/ExecutionEdit.UndoPlan.Tests.ps1.stdout.txt
+Windows runner	ExecutionEdit.Undo.Tests.ps1	PASS	final-source-debug/logs/ExecutionEdit.Undo.Tests.ps1.stdout.txt
+Windows runner	ExecutionEdit.UI.Tests.ps1	PASS	final-source-debug/logs/ExecutionEdit.UI.Tests.ps1.stdout.txt
+Windows runner	ExecutionEdit.Preview.Tests.ps1	PASS	final-source-debug/logs/ExecutionEdit.Preview.Tests.ps1.stdout.txt
+Windows runner	ExecutionEdit.ParentDraft.Tests.ps1	PASS	final-source-debug/logs/ExecutionEdit.ParentDraft.Tests.ps1.stdout.txt
+Windows runner	ExecutionEdit.CrossApp.Tests.ps1	PASS	final-source-debug/logs/ExecutionEdit.CrossApp.Tests.ps1.stdout.txt
+Windows runner	UC_BCTonKho.RowDetails.Tests.ps1	PASS	final-source-debug/logs/UC_BCTonKho.RowDetails.Tests.ps1.stdout.txt
+B5 acceptance	01-02	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	02-01	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	02-02	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	02-03	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	02-04	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	02-05	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	02-06	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	02-07	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	02-08	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	02-09	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	02-10	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	02-11	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	03-01	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	03-02	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	03-03	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	03-04	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	04-01	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	04-02	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	04-03	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	04-04	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	05-01	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	05-02	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	05-03	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	05-04	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	05-05	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	06-01	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	06-02	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	06-03	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	06-04	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	06-05	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	07-01	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	07-02	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	07-03	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	07-04	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	07-05	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	07-06	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	07-07	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	08-01	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	08-02	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	08-03	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	09-01	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	09-05	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	09-02	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	10-01	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	10-02	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	10-03	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	10-04	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	10-05	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	10-06	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	10-07	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	10-08	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	10-09	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	10-12	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	10-13	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	10-17	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	10-14	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	10-10	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	11-01	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	11-02	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	11-05	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	11-03	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	10-11	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	10-16	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	03-05	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	02-12	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	09-03	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	09-04	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	12-03	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	12-04	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	12-05	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	10-15	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	12-06	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	12-07	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	12-08	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	13-01	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	13-02	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	13-05	PASS	legacy-13-05/acceptance.tsv
+B5 acceptance	13-06	PASS	legacy-13-06/acceptance.tsv
+B5 acceptance	11-04	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	13-03	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	13-04	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	12-01	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	12-02	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	14-01	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	14-02	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	14-03	PASS	b5-acceptance-v2/acceptance.tsv
+B5 acceptance	14-04	PASS	b5-acceptance-v2/acceptance.tsv
+SQL	B4 migration 8 cases	PASS	SQL_EVIDENCE/test_migration.py.log
+SQL	Read-only SQLite independent totals and integrity	PASS	SQL_EVIDENCE/oracle.json
+Static	B5 read path	PASS	SQL_EVIDENCE/b5-static.json
+Windows	B2 cutter assignment	PASS	round-1/cutter-final.log
+Windows	B5 real snapshot Release x64	PASS	SQL_EVIDENCE/B1B5.RealSnapshot.Release-x64.log
+Windows	B1-B5 integration and reservation floor Release x64	PASS	B1B5.Integration.Tests.ps1.release-x64.log
+Windows	B4 Release x64	PASS	B1B5.Export.Tests.ps1.release-x64.log
+Windows	B2 progress Release x64	PASS	B1B5.PlanProgress.Tests.ps1.release-x64.log
+Windows	B3/B4 editor with Q22 on STA Debug x64	PASS	ExecutionEdit.DesignedForm.Tests.ps1.debug-x64.log
+Windows	QR codec Release x64	PASS	B1B5.PrintLabels.Tests.ps1.release-x64.log
+Harness legacy	Inventory.SaveFlow (snapshot prerequisites differ; 5 passed, 13 failed)	BLOCKED	round-1/Inventory.SaveFlow.Tests.ps1.log
+Harness legacy	ExecutionEdit.RealDatabase (requires pre-migration 4 CUT/3 TAKE fixture)	NOT_RUN	../docs/verification/b1-b5/RC01/progress.md
+Scope	Android/Laravel, physical printing and reset	BLOCKED	../docs/verification/b1-b5/RC01/TC_matrix.tsv

@@ -1,0 +1,34 @@
+{
+  "source_sha256": "591ca0aa70c6206657dc75e696fe94745d3bf5d477fe898aaa64b93826e5605c",
+  "integrity": "ok",
+  "fk_violations": 0,
+  "products": 287,
+  "whole_source_rows": 345,
+  "partial_source_rows": 1491,
+  "matched_search_whole": 345,
+  "matched_search_partial": 1491,
+  "whole": {
+    "source_m": 1681725,
+    "waiting_m": 0,
+    "reserved_m": 0
+  },
+  "partial": {
+    "source_m": 1562461,
+    "waiting_m": 33701,
+    "reserved_m": 2144
+  },
+  "total": {
+    "source_m": 3244186,
+    "waiting_m": 33701,
+    "inventory_m": 3277887,
+    "reserved_m": 2144,
+    "available_m": 3242042
+  },
+  "het_with_waiting_count": 1,
+  "het_with_waiting_m": 500,
+  "cut_detail_rows": 175,
+  "take_detail_rows": 0,
+  "duplicate_conversion_count": 0,
+  "invalid_lineage_partial_count": 0,
+  "source_unchanged": true
+}

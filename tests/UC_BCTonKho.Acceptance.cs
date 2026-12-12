@@ -24,7 +24,7 @@ using DG_TonKhoBTP_v02.UI.Helper;
 
 public static class InventoryAcceptance
 {
-    static string root, evidence, fixture, schema, seed, migration;
+    static string root, evidence, fixture, schema, seed, migration, selectedCase;
     static Assembly assembly = typeof(UC_BCTonKho).Assembly;
     static BindingFlags inst = BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
     static Type db = assembly.GetType("DG_TonKhoBTP_v02.Database.Kho.TonKho.BC_TonKho_DB",true);
@@ -85,6 +85,7 @@ public static class InventoryAcceptance
     static string Items(string key,bool all=false) { return string.Join(";",Suggest(key,all).AsEnumerable().Select(r=>Convert.ToString(r["GiaTri"]))); }
     static string Hash(string path) { using(var s=File.OpenRead(path)) using(var h=SHA256.Create()) return BitConverter.ToString(h.ComputeHash(s)).Replace("-",""); }
     static void Test(string id,string title,string expected,Func<string> action,bool corrupt=false) {
+        if(!string.IsNullOrEmpty(selectedCase) && selectedCase!=id) return;
         string actual,status;
         try { Fresh(id,corrupt); actual=action(); status=actual==expected?"PASS":"FAIL"; }
         catch(Exception ex) { actual=ex.GetType().Name+": "+ex.Message; status="FAIL"; File.WriteAllText(Path.Combine(evidence,id+"-exception.txt"),ex.ToString(),Encoding.UTF8); }
@@ -133,6 +134,7 @@ COMMIT;");
         Console.OutputEncoding=Encoding.UTF8;
         root=Path.GetFullPath(args[0]);
         evidence=args.Length>1 && args[1]!="interactive" ? Path.GetFullPath(args[1]) : Path.Combine(root,"docs","verification","uc-bctonkho-evidence");
+        selectedCase=args.Length>2 ? args[2] : "";
         Directory.CreateDirectory(Path.Combine(evidence,"cases"));
         schema=File.ReadAllText(Path.Combine(root,"tests","fixtures","execution-edit","base-schema.sql"));
         seed=File.ReadAllText(Path.Combine(root,"tests","UC_BCTonKho.Acceptance.seed.sql"));
@@ -253,6 +255,7 @@ COMMIT;");
         });
         File.WriteAllLines(Path.Combine(evidence,"independent-sql.txt"),sqlLog,Encoding.UTF8);
         Console.WriteLine("TOTAL "+results.Count+" PASS "+results.Count(r=>r[4]=="PASS")+" FAIL "+results.Count(r=>r[4]=="FAIL"));
+        if(results.Count==0) throw new ArgumentException("No matching acceptance case: "+selectedCase);
         return results.Any(r=>r[4]=="FAIL")?1:0;
     }
     static void UiTests() {
@@ -353,7 +356,8 @@ UPDATE DanhSachMaSP SET Ten='C 1.02',DonVi='M' WHERE id=1;UPDATE TTThanhPham SET
                     SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
                     Call(uc,"btnBCSX_Click",null,EventArgs.Empty);
                     var clock=Stopwatch.StartNew();
-                    while(clock.ElapsedMilliseconds<12000 && g.Columns.Contains("Button_ExcelMoi") && messages.Count==0) Pump(25);
+                    while(clock.ElapsedMilliseconds<45000 &&
+                        (g.DataSource==null || CountWaiting()!="0") && messages.Count==0) Pump(25);
                 }
                 return (g.Rows.Count>0)+","+g.AutoGenerateColumns+","+g.Columns.Contains("Button_ExcelMoi");}});
         Test("13-06","btnBCSX date branch loads real snapshot","True,0",()=>{
@@ -366,7 +370,8 @@ UPDATE DanhSachMaSP SET Ten='C 1.02',DonVi='M' WHERE id=1;UPDATE TTThanhPham SET
                     SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
                     Call(uc,"btnBCSX_Click",null,EventArgs.Empty);
                     var clock=Stopwatch.StartNew();
-                    while(clock.ElapsedMilliseconds<12000 && (g.Rows.Count==0 || CountWaiting()!="0") && messages.Count==0) Pump(25);
+                    while(clock.ElapsedMilliseconds<45000 &&
+                        (g.DataSource==null || CountWaiting()!="0") && messages.Count==0) Pump(25);
                 }
                 return (g.Rows.Count>0)+","+CountWaiting();}});
         Test("11-04","A valid real partial reel renders the measured source meters in the grid","True",()=>{

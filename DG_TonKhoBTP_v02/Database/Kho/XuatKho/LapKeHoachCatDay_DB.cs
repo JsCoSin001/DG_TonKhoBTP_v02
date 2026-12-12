@@ -599,6 +599,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
 
             using var conn = DB_Base.OpenConnection();
             EnsurePlanningSchema(conn);
+            DB_Base.RequireExportSchema(conn);
 
             const string sqlHeader = @"
                 SELECT id, MaKeHoach, NgayKeHoach, TrangThai,
@@ -664,27 +665,31 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 }
             }
 
-            var quycachs = new Dictionary<long, List<(long Id, int Length, int Quantity, int Done, int Exported, bool Valid)>>();
+            var quycachs = new Dictionary<long, List<(long Id, int Length, int Quantity, int Done, int ValidDone, int Exported, bool Valid)>>();
             using (var cmd = new SQLiteCommand(@"
+                WITH TakeHistory AS (
+                    SELECT ls.*, CASE WHEN ls.KeHoachHang_ID=h.id AND ls.SoLuong>0
+                        AND cd.ChieuDai_1cuon=qc.ChieuDai1Cuon AND cd.SoDau IS NULL AND cd.SoCuoi IS NULL
+                        AND tp.DanhSachSP_ID=h.DanhSachMaSP_ID AND tp.NhapKho=1 AND tp.Temp=0
+                        THEN 1 ELSE 0 END AS ValidLink
+                    FROM LichSuLayCuon ls JOIN KeHoachHangQuyCachCuonChan qc ON qc.id=ls.QuyCachCuonChan_ID
+                    JOIN KeHoachHang h ON h.id=qc.KeHoachHang_ID AND h.KeHoach_ID=@planId
+                    LEFT JOIN TTCuonDay cd ON cd.id=ls.TTCuonDay_ID
+                    LEFT JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
+                    LEFT JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID
+                )
                 SELECT qc.id, qc.KeHoachHang_ID, qc.ChieuDai1Cuon, qc.SoLuongCuonCanLay,
-                       COALESCE((SELECT SUM(ls.SoLuong) FROM LichSuLayCuon ls
+                       COALESCE((SELECT SUM(ls.SoLuong) FROM TakeHistory ls
                            WHERE ls.QuyCachCuonChan_ID=qc.id),0) AS Done,
-                       COALESCE((SELECT SUM(ls.SoLuong) FROM LichSuLayCuon ls
-                           JOIN TTCuonDay cd ON cd.id=ls.TTCuonDay_ID
-                           JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
-                           JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID
-                           WHERE ls.QuyCachCuonChan_ID=qc.id AND ls.KeHoachHang_ID=kh.id
-                             AND tp.DanhSachSP_ID=kh.DanhSachMaSP_ID AND tp.NhapKho=1 AND tp.Temp=0
-                             AND cd.ChieuDai_1cuon=qc.ChieuDai1Cuon AND cd.SoDau IS NULL AND cd.SoCuoi IS NULL
+                       COALESCE((SELECT SUM(ls.SoLuong) FROM TakeHistory ls
+                           WHERE ls.QuyCachCuonChan_ID=qc.id AND ls.ValidLink=1),0) AS ValidDone,
+                       COALESCE((SELECT SUM(ls.SoLuong) FROM TakeHistory ls
+                           WHERE ls.QuyCachCuonChan_ID=qc.id AND ls.ValidLink=1
                              AND ls.SoLuong=1 AND ls.FlgXuatKho=1
                              AND (SELECT COUNT(*) FROM B3QrSuDung q WHERE q.LichSuLayCuon_ID=ls.id)=1
                              AND EXISTS (SELECT 1 FROM B3QrSuDung q WHERE q.LichSuLayCuon_ID=ls.id AND q.TrangThai='DA_LAY_NGUYEN')),0) AS Exported,
-                       NOT EXISTS (SELECT 1 FROM LichSuLayCuon ls WHERE ls.QuyCachCuonChan_ID=qc.id
-                           AND (ls.KeHoachHang_ID<>kh.id OR ls.SoLuong<=0 OR NOT EXISTS (
-                               SELECT 1 FROM TTCuonDay cd JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
-                               JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID WHERE cd.id=ls.TTCuonDay_ID
-                               AND tp.DanhSachSP_ID=kh.DanhSachMaSP_ID AND tp.NhapKho=1 AND tp.Temp=0
-                               AND cd.ChieuDai_1cuon=qc.ChieuDai1Cuon AND cd.SoDau IS NULL AND cd.SoCuoi IS NULL))) AS Valid
+                       NOT EXISTS (SELECT 1 FROM TakeHistory ls WHERE ls.QuyCachCuonChan_ID=qc.id
+                           AND ls.ValidLink=0) AS Valid
                 FROM KeHoachHangQuyCachCuonChan qc
                 JOIN KeHoachHang kh ON kh.id=qc.KeHoachHang_ID
                 WHERE kh.KeHoach_ID=@planId ORDER BY qc.ChieuDai1Cuon;", conn))
@@ -696,13 +701,14 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                     long hangId = Convert.ToInt64(rd["KeHoachHang_ID"], CultureInfo.InvariantCulture);
                     if (!quycachs.TryGetValue(hangId, out var set))
                     {
-                        set = new List<(long Id, int Length, int Quantity, int Done, int Exported, bool Valid)>();
+                        set = new List<(long Id, int Length, int Quantity, int Done, int ValidDone, int Exported, bool Valid)>();
                         quycachs.Add(hangId, set);
                     }
                     set.Add((Convert.ToInt64(rd["id"], CultureInfo.InvariantCulture),
                         Convert.ToInt32(rd["ChieuDai1Cuon"], CultureInfo.InvariantCulture),
                         Convert.ToInt32(rd["SoLuongCuonCanLay"], CultureInfo.InvariantCulture),
                         Convert.ToInt32(rd["Done"], CultureInfo.InvariantCulture),
+                        Convert.ToInt32(rd["ValidDone"], CultureInfo.InvariantCulture),
                         Convert.ToInt32(rd["Exported"], CultureInfo.InvariantCulture), Convert.ToInt32(rd["Valid"], CultureInfo.InvariantCulture)==1));
                 }
             }
@@ -722,7 +728,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 groups ??= new List<LapKeHoachCatDay_NhomCat>();
 
                 quycachs.TryGetValue(kh.Id, out var lengthSpecs);
-                foreach (var qc in lengthSpecs ?? new List<(long Id, int Length, int Quantity, int Done, int Exported, bool Valid)>())
+                foreach (var qc in lengthSpecs ?? new List<(long Id, int Length, int Quantity, int Done, int ValidDone, int Exported, bool Valid)>())
                 {
                     List<LapKeHoachCatDay_NhomCat> fullGroups = groups
                         .Where(x => !x.TonCuonLe_ID.HasValue && x.QuyCachCuonChan_ID == qc.Id)
@@ -750,6 +756,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                         TonThucTe = ton.TonThucTe, DatTruoc = ton.DatTruoc,
                         ChieuDai1Cuon = qc.Length, ChieuDaiChuanKeHoach = qc.Length,
                         SoLuongCanLay = qc.Quantity, SoLuongDaLay = qc.Done, SoLuongDaXuat = qc.Exported, TienDoHopLe = qc.Valid,
+                        SoKienDaThucHien = qc.ValidDone,
                         DaTonTaiTrongDB = true,
                         NhomCatDaLuu = fullGroups.Select(x=>x.Clone()).ToList(),
                         NhomCatNguonDaChuyenLe = convertedGroups.Select(x=>x.Clone()).ToList()
@@ -821,8 +828,19 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
 
             using (var count = new SQLiteCommand(@"SELECT
                 COALESCE((SELECT SUM(q.SoLuongCuonCanLay) FROM KeHoachHangQuyCachCuonChan q JOIN KeHoachHang h ON h.id=q.KeHoachHang_ID WHERE h.KeHoach_ID=@plan),0)
-                +(SELECT COUNT(*) FROM KeHoachCatChiTiet d JOIN KeHoachCatNhom g ON g.id=d.KeHoachCatNhom_ID JOIN KeHoachHang h ON h.id=g.KeHoachHang_ID WHERE h.KeHoach_ID=@plan)", conn))
-            { count.Parameters.AddWithValue("@plan", planId); result.SoKienYeuCau = Convert.ToInt32(count.ExecuteScalar(), CultureInfo.InvariantCulture); }
+                +(SELECT COUNT(*) FROM KeHoachCatChiTiet d JOIN KeHoachCatNhom g ON g.id=d.KeHoachCatNhom_ID JOIN KeHoachHang h ON h.id=g.KeHoachHang_ID WHERE h.KeHoach_ID=@plan),
+                EXISTS(SELECT 1 FROM LichSuLayCuon l JOIN KeHoachHang h ON h.id=l.KeHoachHang_ID
+                    LEFT JOIN KeHoachHangQuyCachCuonChan qc ON qc.id=l.QuyCachCuonChan_ID AND qc.KeHoachHang_ID=h.id
+                    WHERE h.KeHoach_ID=@plan AND qc.id IS NULL)", conn))
+            {
+                count.Parameters.AddWithValue("@plan", planId);
+                using var reader = count.ExecuteReader();
+                if (reader.Read())
+                {
+                    result.SoKienYeuCau = reader.GetInt32(0);
+                    result.CoLichSuSaiQuyCach = reader.GetInt32(1) != 0;
+                }
+            }
             return result;
         }
 
@@ -2348,7 +2366,8 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                           JOIN TTCuonDay cd ON cd.id=t.TTCuonDay_ID JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
                           JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID AND tp.id=t.TTThanhPham_ID
                           WHERE lc.KeHoachCatChiTiet_ID=d.id AND tp.DanhSachSP_ID=kh.DanhSachMaSP_ID
-                            AND tp.NhapKho=1 AND tp.Temp=0 AND lc.ChieuDaiCat>0 AND ABS(lc.SoDauCat-lc.SoCuoiCat)=lc.ChieuDaiCat)
+                            AND tp.NhapKho=1 AND tp.Temp=0 AND lc.ChieuDaiCat>0 AND lc.SoDauCat>=0 AND lc.SoCuoiCat>=0
+                            AND ABS(lc.SoDauCat-lc.SoCuoiCat)=lc.ChieuDaiCat)
                        THEN 1 WHEN NOT EXISTS(SELECT 1 FROM LichSuCat lc WHERE lc.KeHoachCatChiTiet_ID=d.id) THEN 1 ELSE 0 END AS LienKetHopLe,
                        CASE WHEN EXISTS(SELECT 1 FROM LichSuCat lc WHERE lc.KeHoachCatChiTiet_ID=d.id AND lc.FlgXuatKho=1) THEN 1 ELSE 0 END AS DaXuat
                 FROM KeHoachHang kh
@@ -2484,7 +2503,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
         {
             var details = row.NhomCatDaLuu.SelectMany(g => g.ChiTiet).ToList();
             row.SoKienYeuCau = row.SoLuongCanLay + details.Count;
-            row.SoKienDaThucHien = row.SoLuongDaLay + details.Count(d => d.DaThucHien);
+            row.SoKienDaThucHien += details.Count(d => d.DaThucHien && d.LienKetHopLe);
             row.SoKienDaXuat = row.SoLuongDaXuat + details.Count(d => d.DaXuat);
             row.TienDoHopLe = row.TienDoHopLe && row.SoLuongDaLay >= 0 && row.SoLuongDaLay <= row.SoLuongCanLay &&
                 row.SoLuongDaXuat <= row.SoLuongDaLay && details.All(d => d.LienKetHopLe);

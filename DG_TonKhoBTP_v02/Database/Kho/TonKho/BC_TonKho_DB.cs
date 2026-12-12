@@ -55,7 +55,7 @@ JOIN TTCuonDay cd ON cd.id=cl.TTCuonDay_ID
 JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
 JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID
 JOIN DanhSachMaSP sp ON sp.id=tp.DanhSachSP_ID
-WHERE tp.NhapKho=1 AND tp.Temp=0 AND tp.DanhSachSP_ID=@productId
+WHERE tp.NhapKho=1 AND tp.Temp=0 AND tp.id=cl.TTThanhPham_ID AND tp.DanhSachSP_ID=@productId
 ORDER BY cd.id, cl.id;";
 
         // Phát hiện cuộn lẻ đã nhập nhưng bản ghi tồn hiện tại bị mất.
@@ -71,15 +71,16 @@ WHERE tp.NhapKho=1 AND tp.Temp=0 AND tp.DanhSachSP_ID=@productId
 
         private const string OrphanPartialSql = @"
 SELECT cl.id, tp.id, COALESCE(sp.Ten,''), COALESCE(tp.MaBin,''),
-       COALESCE(cl.MaCuon,''), cl.SoDau, cl.SoCuoi, cl.TTCuonDay_ID,
-       " + PartialWaitingMetSql + @"
+       COALESCE(cl.MaCuon,''), cl.SoDau, cl.SoCuoi, cl.TTCuonDay_ID
 FROM TonCuonLe cl
 JOIN TTThanhPham tp ON tp.id=cl.TTThanhPham_ID
 JOIN DanhSachMaSP sp ON sp.id=tp.DanhSachSP_ID
 LEFT JOIN TTCuonDay cd ON cd.id=cl.TTCuonDay_ID
 LEFT JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
+LEFT JOIN TTThanhPham tpNguon ON tpNguon.id=nk.TTThanhPham_ID
 WHERE tp.NhapKho=1 AND tp.Temp=0 AND tp.DanhSachSP_ID=@productId
-  AND (cd.id IS NULL OR nk.id IS NULL);";
+  AND (tpNguon.id IS NULL OR tpNguon.id<>tp.id OR tpNguon.NhapKho<>1 OR tpNguon.Temp<>0
+       OR tpNguon.NhapKho IS NULL OR tpNguon.Temp IS NULL);";
 
         // Quy cách được đặt trước chưa lấy, cộng nhóm cắt từ cuộn chẵn chưa bắt đầu.
         private const string ReserveWholeSql = @"
@@ -164,6 +165,7 @@ WHERE tp.NhapKho=1 AND tp.Temp=0
                 using (var conn = DB_Base.OpenConnection())
                 using (var tx = conn.BeginTransaction(true))
                 {
+                    DB_Base.RequireExportSchema(conn, tx);
                     var matches = new List<BCTonKho_GoiY>();
                     using (var cmd = Make(conn, tx, SuggestionSql, ("@pattern", pattern), ("@plain", plain)))
                     using (var rd = cmd.ExecuteReader())
@@ -212,6 +214,7 @@ WHERE tp.NhapKho=1 AND tp.Temp=0
                 using (var conn = DB_Base.OpenConnection())
                 using (var tx = conn.BeginTransaction(true))
                 {
+                    DB_Base.RequireExportSchema(conn, tx);
                     var all = ReadSelected(conn, tx, loai, id, giaTri, ct);
                     var visible = FilterRows(all, gomHetTon).OrderBy(x => x.TenSanPham)
                         .ThenBy(x => x.MaBinGoc).ThenBy(x => x.Kieu)
@@ -342,12 +345,7 @@ WHERE tp.NhapKho=1 AND tp.Temp=0
                         MaBinGoc = String(rd, 3), MaHienThi = String(rd, 4),
                         SoDau = NullableInt(rd, 5), SoCuoi = NullableInt(rd, 6),
                         TTCuonDayId = NullableInt(rd, 7), Kieu = BCTonKho_KieuDong.CuonLe,
-                        DonViDatCho = "m", ChieuDaiLuuKho = Convert.ToDecimal(rd[8]) };
-                    if (orphan.SoDau.HasValue && orphan.SoCuoi.HasValue)
-                    {
-                        orphan.ChieuDaiConLai = Math.Abs(orphan.SoCuoi.Value - orphan.SoDau.Value);
-                        orphan.SoLuong = orphan.ChieuDaiConLai > 0 ? 1 : 0;
-                    }
+                        DonViDatCho = "m" };
                     orphan.DanhDauLoi("Cuộn lẻ thiếu nguồn nhập kho hợp lệ");
                     rows.Add(orphan);
                 }
@@ -436,6 +434,7 @@ WHERE tp.NhapKho=1 AND tp.Temp=0
             using (var conn = DB_Base.OpenConnection())
             using (var tx = conn.BeginTransaction(true))
             {
+                DB_Base.RequireExportSchema(conn, tx);
                 const string sqlCuon = @"
 SELECT sp.id, COALESCE(sp.Ten_KhongDau,''), COALESCE(sp.Ma,''), COALESCE(sp.DonVi,''),
        cd.id, cd.SoCuon, cd.ChieuDai_1cuon,
@@ -553,6 +552,14 @@ ORDER BY cl.id;";
                         if (rd.IsDBNull(16) || rd.IsDBNull(17) ||
                             Convert.ToInt32(rd[16]) != 1 || Convert.ToInt32(rd[17]) != 0)
                             dong.ThemCanhBao($"TonCuonLe #{id}: nguồn nhập không còn hợp lệ.");
+                        if (rd.IsDBNull(11) || Number(rd, 11) != Number(rd, 12) || Number(rd, 16) != 1 ||
+                            rd.IsDBNull(17) || Number(rd, 17) != 0)
+                        {
+                            dong.SoCuon = 0;
+                            dong.ChieuDaiMoiCuon = 0;
+                            dong.ChieuDaiLuuKho = 0;
+                            dong.ThieuChieuDaiHienTai = true;
+                        }
                         if (string.IsNullOrWhiteSpace(Convert.ToString(rd[15])))
                             dong.ThemCanhBao($"TonCuonLe #{id}: chưa có mã cuộn.");
                         cuonLe.Add(dong);
@@ -723,6 +730,7 @@ GROUP BY n.TonCuonLe_ID, kh.DanhSachMaSP_ID, k.id;";
             using (var conn = DB_Base.OpenConnection())
             using (var tx = conn.BeginTransaction(IsolationLevel.ReadCommitted))
             {
+                DB_Base.RequireExportSchema(conn, tx);
                 var fresh = ReadSelected(conn, tx, BCTonKho_LoaiTimKiem.SanPham, null, item.TenSanPham, CancellationToken.None)
                     .SingleOrDefault(x => x.SanPhamId == item.SanPhamId && x.Kieu == item.Kieu &&
                         x.TTCuonDayId == item.TTCuonDayId && x.TonCuonLeId == item.TonCuonLeId);
@@ -737,11 +745,10 @@ GROUP BY n.TonCuonLe_ID, kh.DanhSachMaSP_ID, k.id;";
                     using (var cmd = Make(conn, tx, @"
 SELECT COALESCE(cd.SoCuon,0),
        COALESCE((SELECT SUM(ls.SoLuong) FROM LichSuLayCuon ls WHERE ls.TTCuonDay_ID=cd.id),0),
-       (SELECT COUNT(DISTINCT lc.TonCuonLe_ID) FROM LichSuCat lc
-        JOIN TonCuonLe cl ON cl.id=lc.TonCuonLe_ID
-        WHERE lc.LoaiNguon='CUON_CHAN' AND cl.TTCuonDay_ID=cd.id),
+       " + ConvertedReelCountSql + @",
        COALESCE(nk.NgayNhapKho,'')
-FROM TTCuonDay cd LEFT JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
+FROM TTCuonDay cd JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
+JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID
 WHERE cd.id=@id;", ("@id", sourceId)))
                     using (var rd = cmd.ExecuteReader())
                         if (rd.Read()) chiTiet.ThemNguon(new BCTonKho_NguonTon
@@ -749,7 +756,7 @@ WHERE cd.id=@id;", ("@id", sourceId)))
                             TTCuonDayId = sourceId, MaBin = item.MaBinGoc,
                             SoCuonNhap = Number(rd, 0), SoCuonDaLay = Number(rd, 1),
                             SoCuonChuyenLe = Number(rd, 2), NgayNhapKho = String(rd, 3),
-                            SoCuonGop = Math.Max(0, item.SoLuong)
+                            SoCuonGop = item.SoLuong
                         });
                 }
                 var cuonLeTheoId = new Dictionary<long, BCTonKho_ExcelDong>();

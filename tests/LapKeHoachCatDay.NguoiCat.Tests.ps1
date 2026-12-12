@@ -20,6 +20,8 @@ function Sql([string]$sql) {
 function Save([string]$username, [long]$id = -901) {
     $request = [Activator]::CreateInstance($modelType, $true)
     $request.KeHoach_IDDuKien = $id; $request.MaKeHoach = 'TEST_NGUOICAT'
+    $context = $dbType.GetMethod('LayKeHoachTheoMaVoiPhienBan').Invoke($null, @($request.MaKeHoach))
+    $request.ExpectedExecutionRevision = $context.ExecutionRevision
     $request.NguoiCat = $username; $request.GhiChu = 'saved'
     return $dbType.GetMethod('LuuKeHoachBatch').Invoke($null, [object[]]@($request))
 }

@@ -31,8 +31,8 @@ try {
         Write-Output "PASS snapshot $key = $total"
     }
     $visible=$method.Invoke($null,[object[]]@($true,$false))
-    $held=@($visible | Where-Object {$_.Loai -eq 'Lẻ' -and $_.ChieuDaiTonThucTe -eq 0 -and $_.ChieuDaiLuuKho -gt 0})
-    Assert-EE ($held.Count -eq $expected.het_with_waiting_count) 'Zero source with waiting stock remains visible'
+    $held=@($visible | Where-Object {$_.TonCuonLeId -and $_.ChieuDaiTonThucTe -eq 0 -and $_.ChieuDaiLuuKho -gt 0})
+    Assert-EE ($held.Count -eq $expected.het_with_waiting_count) "Zero source with waiting stock remains visible: $($held.Count)"
     Assert-EE ((Get-EEScalar 'PRAGMA integrity_check') -eq 'ok' -and $null -eq (Get-EEScalar 'PRAGMA foreign_key_check')) 'Read-only copy passes integrity and FK checks'
     Write-Output "PASS snapshot stock, exhausted reel with waiting stock, integrity_check and foreign_key_check"
 } finally {

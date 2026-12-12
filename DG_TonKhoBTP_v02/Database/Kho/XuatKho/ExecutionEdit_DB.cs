@@ -51,6 +51,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
         {
             if (query == null || query.PlanId <= 0 || query.ItemId <= 0 || query.SpecificationId.HasValue == query.PartialReelId.HasValue)
                 throw new InvalidOperationException("Phạm vi xem chi tiết không hợp lệ.");
+            DB_Base.RequireExportSchema(conn, tx);
             var plan = Table(conn, tx, @"SELECT k.TrangThai FROM KeHoach k JOIN KeHoachHang h ON h.KeHoach_ID=k.id
                 WHERE k.id=@plan AND h.id=@item", "@plan", query.PlanId, "@item", query.ItemId);
             if (plan.Rows.Count != 1) throw new InvalidOperationException("Dòng không còn thuộc kế hoạch đang xem.");

@@ -101,6 +101,10 @@ INSERT INTO DanhSachMaSP(id,Ten,Ma,Ten_KhongDau,KieuSP) VALUES(2,'RC01 integrati
     Assert-EE ($labels.Count -eq 2 -and -not $cutLabel.Exported -and $originalQr -match ';RC01-INTEGRATION;200;500;300;') "Distinct saved CUT and remaining source labels (count=$($labels.Count), CUT QR=$originalQr)"
     Set-Export 1
     Assert-Stock '300/0/300/0/300'
+    Invoke-EESql "INSERT INTO LichSuLayCuon(KeHoachHang_ID,TTCuonDay_ID,SoLuong,NguoiThucHien) VALUES($itemId,30,1,'worker')"
+    $inconsistent=$planning.GetMethod('LayKeHoachTheoMa').Invoke($null,@('RC01-INTEGRATION'))
+    Assert-EE (-not $inconsistent.HoanThanh -and $inconsistent.SoKienDaXuat -eq 1) 'Wrong-product TAKE without a specification prevents false plan completion'
+    Invoke-EESql "DELETE FROM LichSuLayCuon WHERE KeHoachHang_ID=$itemId AND QuyCachCuonChan_ID IS NULL"
     $exported=@(Read-Labels | Where-Object Key -eq $cutLabel.Key)[0]
     Assert-EE ($exported.Exported -and $exported.Label.MaBin -ceq $originalQr) 'Export changes the reprint flag but not the QR'
     Set-Export 0
@@ -120,6 +124,25 @@ INSERT INTO DanhSachMaSP(id,Ten,Ma,Ten_KhongDau,KieuSP) VALUES(2,'RC01 integrati
     Assert-Stock '320/180/500/0/320'
     $newLabel=@(Read-Labels | Where-Object Key -eq $cutLabel.Key)[0]
     Assert-EE ($newLabel.Label.MaBin -cne $originalQr -and $newLabel.Label.MaBin -match ';RC01-INTEGRATION;180;500;320;') "Edit updates the existing CUT label from saved marks: $($newLabel.Label.MaBin)"
+
+    $context=$planning.GetMethod('LayKeHoachTheoMaVoiPhienBan').Invoke($null,@('RC01-INTEGRATION'))
+    $pending=@($context.Rows | Where-Object TonCuonLe_ID -eq $reelId)[0]
+    $pending.ChuoiChieuDaiCat='50'
+    $plan.KeHoach_IDDuKien=$planId; $plan.ExpectedExecutionRevision=$context.ExecutionRevision
+    $plan.DongCanLuu.Clear(); $plan.DongCanLuu.Add($pending)
+    $saved=$planning.GetMethod('LuuKeHoachBatch').Invoke($null,@($plan))
+    Assert-EE $saved.ThanhCong "Add pending length without changing B3: $($saved.Loi)"
+    Assert-Stock '320/180/500/50/270'
+    $blocked=$false
+    try {$receipts::XoaMotDong($receipt)} catch [InvalidOperationException] {$blocked=$true}
+    Assert-EE $blocked 'B1 cannot delete a receipt referenced by execution history'
+    $context=$planning.GetMethod('LayKeHoachTheoMa').Invoke($null,@('RC01-INTEGRATION'))
+    $delete=New-EEObject 'LapKeHoachCatDay_DeleteRequest'
+    $delete.KeHoach_ID=$planId; $delete.Row=@($context.Rows | Where-Object TonCuonLe_ID -eq $reelId)[0]
+    $removed=$planning.GetMethod('XoaDong').Invoke($null,@($delete))
+    Assert-EE ($removed.ThanhCong -and -not $removed.DaXoaKeHoach) "B2 deletes only the unexecuted part: $($removed.Loi)"
+    Assert-EE ((Get-EEScalar "SELECT ChieuDaiCat FROM LichSuCat WHERE KeHoachCatChiTiet_ID=$detailId") -eq 180) 'Executed history survives pending deletion'
+    Assert-Stock '320/180/500/0/320'
 
     $undo=New-EERequest (Invoke-EE 'Load' @($query))
     Add-EEUndo $undo $edit.OperationToken

@@ -60,6 +60,11 @@ WHEN NEW.FlgXuatKho=1 BEGIN SELECT RAISE(ABORT, 'RC01 fixture abort'); END;
     $whole=@($snapshot.Rows|Where-Object Done)[0]
     Assert-EE ($whole.Kind -eq 'TAKE' -and $whole.HistoryId -eq $a.HistoryId) 'TAKE and CUT fixture reuse the numeric history id'
     Assert-EE (Invoke-EE 'SetExportStatus' @((New-ExportRequest $snapshot $whole 1))).Success 'TAKE exports with its actual QR'
+    Invoke-EESql "UPDATE B3QrSuDung SET RawQr='cuontp;WRONGLOT;1000;RC01-TAKE' WHERE RawQr='$qr'"
+    $snapshot=Invoke-EE 'Load' @($takeQuery); $whole=@($snapshot.Rows|Where-Object Done)[0]
+    Assert-EE (-not (Invoke-EE 'SetExportStatus' @((New-ExportRequest $snapshot $whole 0))).Success) 'Cancel also checks the exported physical lineage'
+    Assert-EE ((Get-EEScalar 'SELECT FlgXuatKho FROM LichSuLayCuon') -eq 1) 'A failed cancel preserves the flag'
+    Invoke-EESql "UPDATE B3QrSuDung SET RawQr='$qr' WHERE RawQr='cuontp;WRONGLOT;1000;RC01-TAKE'"
     $snapshot=Invoke-EE 'Load' @($takeQuery); $whole=@($snapshot.Rows|Where-Object Done)[0]
     Assert-EE (Invoke-EE 'SetExportStatus' @((New-ExportRequest $snapshot $whole 0))).Success 'TAKE cancels independently'
     Assert-EE ((Get-EEScalar 'SELECT FlgXuatKho FROM LichSuCat WHERE KeHoachCatChiTiet_ID=60') -eq 1) 'Cancel TAKE never changes same-id CUT'
@@ -69,5 +74,37 @@ WHEN NEW.FlgXuatKho=1 BEGIN SELECT RAISE(ABORT, 'RC01 fixture abort'); END;
     Invoke-EESql 'UPDATE LichSuLayCuon SET SoLuong=2'
     $snapshot=Invoke-EE 'Load' @($takeQuery); $whole=@($snapshot.Rows|Where-Object Done)[0]
     Assert-EE (-not (Invoke-EE 'SetExportStatus' @((New-ExportRequest $snapshot $whole 1))).Success) 'A legacy batch cannot be exported as a single reel'
+    Invoke-EESql 'UPDATE LichSuCat SET SoDauCat=-100,SoCuoiCat=0 WHERE KeHoachCatChiTiet_ID=61'
+    $s=Invoke-EE 'Load' @($q)
+    $b=@($s.Rows|Where-Object {$_.OperationToken -eq $second})[0]
+    Assert-EE (-not (Invoke-EE 'SetExportStatus' @((New-ExportRequest $s $b 1))).Success) 'A CUT with negative saved markers is not exportable'
     Write-Output 'PASS: TAKE export/cancel, same-id kind separation and legacy QR protection'
+} finally {Close-ExecutionEditFixture $path}
+
+try {
+    $path=New-ExecutionEditFixture
+    Invoke-EESql @'
+INSERT INTO KeHoach(id,MaKeHoach,Users_id) VALUES(2,'QA-CROSS-PLAN',1);
+INSERT INTO KeHoachHang(id,KeHoach_ID,DanhSachMaSP_ID) VALUES(41,2,1);
+INSERT INTO KeHoachCatNhom(id,KeHoachHang_ID,TonCuonLe_ID) VALUES(70,41,70);
+INSERT INTO KeHoachCatChiTiet(id,KeHoachCatNhom_ID,ChieuDaiCanCat) VALUES(100,70,100);
+'@
+    $null=Add-EETestCut $path
+    $other=Invoke-EEB3 $path 'cut' @{raw_qr='LE-001';ke_hoach_id=2;ke_hoach_hang_id=41;group_id=70;detail_id=100;operation_token='77777777-7777-4777-8777-777777777777'}
+    Assert-EE $other.ok "Prepare cross-plan cut: $($other.message)"
+    $otherQuery=New-EEObject 'ExecutionDetailQuery' @([long]2,[long]41,$null,[long]70)
+    $snapshot=Invoke-EE 'Load' @($otherQuery)
+    $row=@($snapshot.Rows | Where-Object Done)[0]
+    Assert-EE (Invoke-EE 'SetExportStatus' @((New-ExportRequest $snapshot $row 1))).Success 'Export the dependent cut in the other plan'
+    $q=New-EEObject 'ExecutionDetailQuery' @([long]1,[long]40,$null,[long]70)
+    $request=New-EERequest (Invoke-EE 'Load' @($q))
+    $edit=New-EEObject 'CutLengthEdit'; $edit.OperationToken='11111111-1111-4111-8111-111111111111'
+    $edit.Length=140; $edit.Direction=1; $edit.Note='Cross-plan regression'
+    $request.CutEdits.Add($edit)
+    $before=(Get-FileHash -LiteralPath $path).Hash
+    $preview=Invoke-EE 'Preview' @($request)
+    $save=Invoke-EE 'Save' @($request)
+    Assert-EE (-not $preview.Valid -and -not $save.Success -and $save.Message.Contains('QA-CROSS-PLAN')) "Cross-plan change must identify the dependent plan: $($save.Message)"
+    Assert-EE ((Get-FileHash -LiteralPath $path).Hash -eq $before) 'Blocked cross-plan edit keeps the database byte-identical'
+    Write-Output 'PASS: cross-plan exported dependency blocks the whole B3 edit and names the relevant plan'
 } finally {Close-ExecutionEditFixture $path}

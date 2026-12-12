@@ -433,12 +433,13 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 prompt += Environment.NewLine + "Cảnh báo: thực tế " + row.ActualCutLength.Value + " m khác kế hoạch " + row.Length + " m.";
             if (Ask(prompt, MessageBoxButtons.YesNo) != DialogResult.Yes) { BindSelected(); return; }
             _saving = true; _previewTimer.Stop(); _generation++; grvDsChiTietCuon.Enabled = false; BindSelected(); UpdateDraftState();
-            string message = ""; bool conflict = false;
+            string message = ""; bool conflict = false; bool committed = false;
             try
             {
                 var result = await Task.Run(() => ExecutionEdit_DB.SetExportStatus(request));
                 if (result.Success)
                 {
+                    committed = true;
                     LastSaveResult = result;
                     if (result.NewSnapshot != null)
                     {
@@ -452,15 +453,31 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 }
                 else { message = result.Message; conflict = result.Conflict; }
             }
-            catch (Exception ex) { message = "Không xác minh được kết quả B4. Tải lại dữ liệu trước khi thử lại: " + ex.Message; _snapshot.EditingEnabled = false; }
+            catch (Exception ex)
+            {
+                message = committed ? "Đã cập nhật B4. Không tải được dữ liệu mới; vui lòng đóng/mở lại."
+                    : "Không xác minh được kết quả B4. Tải lại dữ liệu trước khi thử lại: " + ex.Message;
+                _snapshot.EditingEnabled = false;
+            }
             finally
             {
                 _saving = false;
                 if (!IsDisposed)
                 {
-                    grvDsChiTietCuon.Enabled = true;
-                    BindAll();
-                    Changed();
+                    try
+                    {
+                        grvDsChiTietCuon.Enabled = true;
+                        BindAll();
+                        Changed();
+                    }
+                    catch (Exception)
+                    {
+                        _snapshot.EditingEnabled = false;
+                        cbxTrangThaiXuatKho.Enabled = false;
+                        btnLuuThayDoi.Enabled = false;
+                        message = committed ? "Đã cập nhật B4. Vui lòng đóng/mở lại để tải dữ liệu."
+                            : "Không tải được trạng thái xuất kho. Vui lòng đóng/mở lại.";
+                    }
                     ShowError(message);
                 }
             }

@@ -15,9 +15,18 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
 
         private static void RequireNotExported(SQLiteConnection conn, SQLiteTransaction tx, string kind, long historyId)
         {
-            var rows = Table(conn, tx, "SELECT FlgXuatKho FROM " + HistoryTable(kind) + " WHERE id=@id", "@id", historyId);
-            if (rows.Rows.Count != 1 || N(rows.Rows[0], "FlgXuatKho") != 0)
-                throw new ExecutionEditException(kind + ":" + historyId, "Lịch sử " + kind + " #" + historyId + " đã xuất kho hoặc không còn hợp lệ. Hủy xuất trước khi sửa B3.");
+            string link = kind == "CUT"
+                ? " JOIN KeHoachCatChiTiet d ON d.id=l.KeHoachCatChiTiet_ID JOIN KeHoachCatNhom n ON n.id=d.KeHoachCatNhom_ID JOIN KeHoachHang h ON h.id=n.KeHoachHang_ID"
+                : " JOIN KeHoachHang h ON h.id=l.KeHoachHang_ID";
+            var rows = Table(conn, tx, "SELECT l.FlgXuatKho,k.MaKeHoach FROM " + HistoryTable(kind) + " l" +
+                link + " JOIN KeHoach k ON k.id=h.KeHoach_ID WHERE l.id=@id", "@id", historyId);
+            string key = kind + ":" + historyId;
+            string item = (kind == "CUT" ? "Đoạn cắt #" : "Cuộn nguyên #") + historyId;
+            if (rows.Rows.Count != 1)
+                throw new ExecutionEditException(key, item + " không còn liên kết kế hoạch hợp lệ.");
+            if (N(rows.Rows[0], "FlgXuatKho") != 0)
+                throw new ExecutionEditException(key, item + " thuộc kế hoạch " + T(rows.Rows[0], "MaKeHoach") +
+                    " đã xuất kho. Hủy xuất trước khi sửa B3.");
         }
 
         private static void ValidateExportProtection(SQLiteConnection conn, SQLiteTransaction tx, ExecutionEditRequest request,
@@ -58,7 +67,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 JOIN TTCuonDay cd ON cd.id=t.TTCuonDay_ID JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
                 JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID AND tp.id=t.TTThanhPham_ID AND tp.DanhSachSP_ID=h.DanhSachMaSP_ID
                 WHERE ls.id=@id AND h.id=@item AND k.id=@plan AND tp.NhapKho=1 AND tp.Temp=0
-                AND ls.ChieuDaiCat>0 AND ls.SoDauCat IS NOT NULL AND ls.SoCuoiCat IS NOT NULL
+                AND ls.ChieuDaiCat>0 AND ls.SoDauCat>=0 AND ls.SoCuoiCat>=0
                 AND ABS(ls.SoDauCat-ls.SoCuoiCat)=ls.ChieuDaiCat" : row.Kind == "TAKE" ? @"SELECT h.DanhSachMaSP_ID,sp.Ma AS ProductCode,sp.Ten AS ProductName,k.MaKeHoach,
                 tp.MaBin AS SourceCode,cd.id AS SourceId,cd.ChieuDai_1cuon AS ActualLength,NULL AS StartMarker,NULL AS EndMarker,q.RawQr,ls.QuyCachCuonChan_ID AS QcId
                 FROM LichSuLayCuon ls JOIN KeHoachHang h ON h.id=ls.KeHoachHang_ID JOIN KeHoach k ON k.id=h.KeHoach_ID
@@ -112,7 +121,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                     ExecutionEditAudit.Json(row) != ExecutionEditAudit.Json(request.ExpectedRow))
                     throw new ExecutionEditException("version", "Kiện hàng đã thay đổi; vui lòng tải lại.", true);
                 string table = HistoryTable(row.Kind);
-                if (request.TargetFlag == 1) ValidateExportLineage(conn, tx, request.Query, row);
+                ValidateExportLineage(conn, tx, request.Query, row);
                 if (request.ExpectedFlag != request.TargetFlag)
                 {
                     bool export = request.TargetFlag == 1;

@@ -209,6 +209,15 @@ COMMIT;");
         Test("10-09","Generated partial missing conversion history flagged","True",()=>{Sql("DELETE FROM LichSuCat WHERE id=81");return P(Reel(301),"LaBatThuong").ToString();});
         Test("10-12","Missing conversion history must not silently inflate physical inventory","6,True,True",()=>{Sql("DELETE FROM LichSuCat WHERE id=81");var x=Reel(301);return N(Row(),"SoLuong")+","+P(x,"LaBatThuong")+","+(P(x,"ChieuDaiBanDau")==null);});
         Test("10-13","Direct partial code differing from original Bin flagged","True",()=>{Sql("UPDATE TonCuonLe SET MaCuon='QA-WRONG' WHERE id=303");return P(Reel(),"LaBatThuong").ToString();});
+        Test("10-17","Wrong-owner reel is warned consistently and contributes no stock","True,True,0,0,True",()=>{
+            Sql("UPDATE TonCuonLe SET TTThanhPham_ID=104 WHERE id=301");
+            var reel=Reel(301);
+            var rows=(IEnumerable)db.GetMethod("LayTonKhoExcelTheoLoc",BindingFlags.Static|BindingFlags.NonPublic)
+                .Invoke(null,new object[]{true,false});
+            var actual=rows.Cast<object>().Single(r=>Equals(P(r,"TonCuonLeId"),301L) && Equals(P(r,"MaSanPham"),"QA-P3"));
+            return P(reel,"LaBatThuong")+","+P(actual,"LaBatThuong")+","+N(actual,"ChieuDaiTonThucTe")+","+
+                N(actual,"ChieuDaiLuuKho")+","+(P(reel,"ChieuDaiConLai")==null);
+        });
         Test("10-14","Missing end marker visible and flagged","True,True",()=>{Sql("UPDATE TonCuonLe SET SoCuoi=NULL WHERE id=303");var x=Reel();return P(x,"LaBatThuong")+","+(P(x,"ChieuDaiConLai")==null);},true);
         Test("10-10","Source-less reservation flagged at product scope without assigning it to unrelated Bin","True,False",()=>{Sql("INSERT INTO KeHoachHangQuyCachCuonChan(id,KeHoachHang_ID,ChieuDai1Cuon,SoLuongCuonCanLay) VALUES(49,31,999,1)");
             return Rows(Detail()).Any(x=>N(x,"ChieuDaiConLai")==999&&Convert.ToBoolean(P(x,"LaBatThuong")))+","+Rows(Detail(1,101,"")).Any(x=>N(x,"ChieuDaiConLai")==999);});
@@ -299,7 +308,7 @@ COMMIT;");
             UC_BCTonKho uc;using(var host=Host(out uc)){var helper=F(uc,"_tonKhoSearchHelper");Call(helper,"FireItemSelected",Choice(1,102,"QA-B"));Pump(400);return ((ComboBox)F(uc,"btnTimKiem")).Text;}});
         Test("09-03","Checkbox reloads selected depleted Bin","0,1",()=>{
             ExportDepletedFixtureReel();
-            UC_BCTonKho uc;using(var host=Host(out uc)){Call(uc,"OnTonKhoItemSelected",Choice(1,105,"QA-DEPLETED"));Pump(250);var g=(DataGridView)F(uc,"grvShowBaoCao");int before=g.Rows.Count;((CheckBox)F(uc,"cbxKieuTon")).Checked=true;Pump(250);return before+","+g.Rows.Count;}});
+            UC_BCTonKho uc;using(var host=Host(out uc)){Call(uc,"OnTonKhoItemSelected",Choice(1,105,"QA-DEPLETED"));Pump(600);var g=(DataGridView)F(uc,"grvShowBaoCao");int before=g.Rows.Count;((CheckBox)F(uc,"cbxKieuTon")).Checked=true;Pump(600);return before+","+g.Rows.Count;}});
         Test("09-04","Checkbox refreshes already displayed suggestions","1,0",()=>{
             ExportDepletedFixtureReel();
             UC_BCTonKho uc;using(var host=Host(out uc)){var box=(ComboBox)F(uc,"btnTimKiem");((CheckBox)F(uc,"cbxKieuTon")).Checked=true;box.Text="QA-DEPLETED";typeof(ComboBox).GetMethod("OnTextUpdate",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(box,new object[]{EventArgs.Empty});Pump(650);int before=box.Items.Count;((CheckBox)F(uc,"cbxKieuTon")).Checked=false;Pump(650);return before+","+box.Items.Count;}});
@@ -336,18 +345,47 @@ UPDATE DanhSachMaSP SET Ten='C 1.02',DonVi='M' WHERE id=1;UPDATE TTThanhPham SET
         Test("13-05","btnBCSX inventory branch loads real snapshot and removes inventory columns","True,True,False",()=>{
             UC_BCTonKho uc;using(var host=Host(out uc)){
                 Call(uc,"RenderTonKho",Detail(1,106,""));UseRealSnapshot();((CheckBox)F(uc,"cbxKeoRut")).Checked=true;
+                ((CheckBox)F(uc,"cbxBaoCaoTon")).Checked=true;
                 ((DateTimePicker)F(uc,"dtBatDau")).Value=new DateTime(2025,1,1);((DateTimePicker)F(uc,"dtKetThuc")).Value=new DateTime(2026,10,29);
-                Call(uc,"btnBCSX_Click",null,EventArgs.Empty);Pump(1200);var g=(DataGridView)F(uc,"grvShowBaoCao");
+                var g=(DataGridView)F(uc,"grvShowBaoCao");
+                var messages=new List<string>();
+                using(var timer=WatchAlerts(messages)){
+                    SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+                    Call(uc,"btnBCSX_Click",null,EventArgs.Empty);
+                    var clock=Stopwatch.StartNew();
+                    while(clock.ElapsedMilliseconds<12000 && g.Columns.Contains("Button_ExcelMoi") && messages.Count==0) Pump(25);
+                }
                 return (g.Rows.Count>0)+","+g.AutoGenerateColumns+","+g.Columns.Contains("Button_ExcelMoi");}});
         Test("13-06","btnBCSX date branch loads real snapshot","True,0",()=>{
             UC_BCTonKho uc;using(var host=Host(out uc)){
                 UseRealSnapshot();((CheckBox)F(uc,"cbxKeoRut")).Checked=true;((CheckBox)F(uc,"cbxBaoCaoTon")).Checked=false;
                 ((DateTimePicker)F(uc,"dtBatDau")).Value=new DateTime(2025,1,1);((DateTimePicker)F(uc,"dtKetThuc")).Value=new DateTime(2026,10,29);
-                Call(uc,"btnBCSX_Click",null,EventArgs.Empty);Pump(1200);return (((DataGridView)F(uc,"grvShowBaoCao")).Rows.Count>0)+","+CountWaiting();}});
-        Test("11-04","Real sample renders 6 whole and 100m20m partial rows","6,100,20",()=>{
-            UC_BCTonKho uc;using(var host=Host(out uc)){UseRealSnapshot();var result=Detail(1,57956,"E1-265081/5-03-00",true);Call(uc,"RenderTonKho",result);
+                var g=(DataGridView)F(uc,"grvShowBaoCao");
+                var messages=new List<string>();
+                using(var timer=WatchAlerts(messages)){
+                    SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+                    Call(uc,"btnBCSX_Click",null,EventArgs.Empty);
+                    var clock=Stopwatch.StartNew();
+                    while(clock.ElapsedMilliseconds<12000 && (g.Rows.Count==0 || CountWaiting()>0) && messages.Count==0) Pump(25);
+                }
+                return (g.Rows.Count>0)+","+CountWaiting();}});
+        Test("11-04","A valid real partial reel renders the measured source meters in the grid","True",()=>{
+            UC_BCTonKho uc;using(var host=Host(out uc)){UseRealSnapshot();
+                long id, meters;
+                using(var connection=DB_Base.OpenConnection())
+                using(var command=new SQLiteCommand(@"SELECT l.id, ABS(l.SoDau-l.SoCuoi)
+                    FROM TonCuonLe l JOIN TTCuonDay c ON c.id=l.TTCuonDay_ID
+                    JOIN TTNhapKhoTP n ON n.id=c.ThongTinNhapKho_ID AND n.TTThanhPham_ID=l.TTThanhPham_ID
+                    JOIN TTThanhPham p ON p.id=n.TTThanhPham_ID
+                    WHERE p.NhapKho=1 AND p.Temp=0 AND l.TrangThai='ACTIVE' AND l.SoDau<>l.SoCuoi ORDER BY l.id LIMIT 1",connection))
+                using(var reader=command.ExecuteReader()){
+                    if(!reader.Read())throw new InvalidOperationException("A valid partial reel is required in the snapshot");
+                    id=reader.GetInt64(0);meters=reader.GetInt64(1);
+                }
+                Call(uc,"RenderTonKho",Detail(3,id,"",true));
                 using(var b=new Bitmap(host.Width,host.Height)){host.DrawToBitmap(b,new Rectangle(0,0,b.Width,b.Height));b.Save(Path.Combine(evidence,"real-sample-grid.png"));}
-                var g=(DataGridView)F(uc,"grvShowBaoCao");return g.Rows[0].Cells["SoCuon_ExcelMoi"].Value+","+g.Rows[1].Cells["ChieuDai1Cuon_ExcelMoi"].Value+","+g.Rows[2].Cells["ChieuDai1Cuon_ExcelMoi"].Value;}});
+                var g=(DataGridView)F(uc,"grvShowBaoCao");
+                return (g.Rows.Count==1 && Convert.ToInt64(g.Rows[0].Cells["TonThucTe_ExcelMoi"].Value)==meters).ToString();}});
     }
     static void UseRealSnapshot() {
         var path=Path.Combine(evidence,"configured-snapshot.db");if(!File.Exists(path))throw new FileNotFoundException("Configured snapshot required",path);

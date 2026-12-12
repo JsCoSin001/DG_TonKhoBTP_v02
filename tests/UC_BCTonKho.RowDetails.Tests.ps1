@@ -479,10 +479,10 @@ INSERT INTO KeHoachCatChiTiet(id,KeHoachCatNhom_ID,ChieuDaiCanCat) VALUES(67,52,
             Assert-Equal $searchWhole.Cells['MaSP_ExcelMoi'].Value 'QA-P1' 'Search includes product code'
             Assert-Equal $searchWhole.Cells['DonVi_ExcelMoi'].Value 'm' 'Search includes product unit'
             Assert-Equal $searchWhole.Cells['TonThucTe_ExcelMoi'].Value 1200 'Search stock stays within the selected source'
-            Assert-Equal $searchWhole.Cells['DatTruoc_ExcelMoi'].FormattedValue '2 cuộn' 'Search reservation uses whole reel count'
+            Assert-Equal $searchWhole.Cells['DatTruoc_ExcelMoi'].Value 400 'Search whole reservation uses meters'
             Assert-Equal $searchWhole.Cells['KhaDung_ExcelMoi'].Value 800 'Availability subtracts 400 meters'
             $searchReel = $grid.Rows | Where-Object { $_.Tag.TonCuonLeId -eq 302 }
-            Assert-Equal $searchReel.Cells['DatTruoc_ExcelMoi'].FormattedValue '12 m' 'Search partial reservation uses meters'
+            Assert-Equal $searchReel.Cells['DatTruoc_ExcelMoi'].Value 12 'Search partial reservation uses meters'
             Assert-Equal (Invoke-RowButton $grid $searchReel 'Button_ExcelMoi' {
                 param($detail)
                 Assert-Equal (Get-UiControl $detail 'tbxMaSP').Text 'QA-P1' 'Search fills product code'
@@ -494,7 +494,11 @@ INSERT INTO KeHoachCatChiTiet(id,KeHoachCatNhom_ID,ChieuDaiCanCat) VALUES(67,52,
             }) $true 'Search result opens the selected reel'
 
             $null = $select.Invoke($control, [object[]]@($choices.DefaultView[1]))
-            Wait-Ui { $grid.Rows.Count -eq 0 } 'Depleted source should be hidden by default'
+            Wait-Ui { $grid.Rows.Count -eq 1 -and $grid.Rows[0].Tag.TTThanhPhamId -eq 105 } 'A depleted source with waiting stock remains visible'
+            Assert-Equal $grid.Rows[0].Cells['LuuKho_ExcelMoi'].Value 100 'Waiting whole reel contributes its length'
+            Invoke-FixtureSql "UPDATE LichSuLayCuon SET FlgXuatKho=1,NguoiXacNhanXuat='qa',ThoiGianXuatKho='2026-12-12T00:00:00Z' WHERE id=72;"
+            $null = $select.Invoke($control, [object[]]@($choices.DefaultView[1]))
+            Wait-Ui { $grid.Rows.Count -eq 0 } 'A fully exported depleted source is hidden by default'
             $includeDepleted = Get-UiControl $control 'cbxKieuTon'
             $includeDepleted.Checked = $true
             Wait-Ui { $grid.Rows.Count -eq 1 } 'Including depleted stock should display the selected source'

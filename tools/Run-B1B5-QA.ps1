@@ -60,7 +60,7 @@ $built=Run-Logged 'build' $MSBuildPath @((Join-Path $root 'DG_TonKhoBTP_v02.sln'
 $assembly=Join-Path $root 'DG_TonKhoBTP_v02\bin\Debug\DG_TonKhoBTP_v02.exe'
 if(-not $built -or -not (Test-Path -LiteralPath $assembly)){Record 'CSharpSuite' 'BLOCKED' $null '' 'Fresh Debug build failed or expected assembly missing. Never use previous executable.';exit 3}
 Get-FileHash -LiteralPath $assembly -Algorithm SHA256 | Format-List | Out-File -LiteralPath (Join-Path $report 'assembly-sha256.txt') -Encoding utf8
-$withAssembly=@('B1B5.Stock.Tests.ps1','B1B5.Export.Tests.ps1','B1B5.LegacyLedger.Tests.ps1','B1B5.PrintLabels.Tests.ps1','B1B5.Integration.Tests.ps1','ExecutionEdit.DesignedForm.Tests.ps1','ExecutionEdit.Review.Tests.ps1')
+$withAssembly=@('B1B5.Stock.Tests.ps1','B1B5.Export.Tests.ps1','B1B5.LegacyLedger.Tests.ps1','B1B5.PrintLabels.Tests.ps1','B1B5.Integration.Tests.ps1','B1B5.PlanProgress.Tests.ps1','ExecutionEdit.DesignedForm.Tests.ps1','ExecutionEdit.Review.Tests.ps1')
 $withOtherAssembly=@('LapKeHoachCatDay.ChiTiet.Tests.ps1','TaoTonDau.Tests.ps1','Inventory.NewEdit.Tests.ps1')
 $withoutArgs=@('ExecutionEdit.Read.Tests.ps1','ExecutionEdit.Schema.Tests.ps1','ExecutionEdit.MigrationTransaction.Tests.ps1','ExecutionEdit.Corrections.Tests.ps1','ExecutionEdit.CutLength.Tests.ps1','ExecutionEdit.Integrity.Tests.ps1','ExecutionEdit.UndoPlan.Tests.ps1','ExecutionEdit.Undo.Tests.ps1','ExecutionEdit.UI.Tests.ps1','ExecutionEdit.Preview.Tests.ps1','ExecutionEdit.ParentDraft.Tests.ps1','ExecutionEdit.CrossApp.Tests.ps1','UC_BCTonKho.RowDetails.Tests.ps1')
 foreach($test in ($withAssembly+$withOtherAssembly+$withoutArgs)){

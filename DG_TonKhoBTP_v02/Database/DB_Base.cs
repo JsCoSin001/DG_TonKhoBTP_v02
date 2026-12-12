@@ -36,6 +36,20 @@ namespace DG_TonKhoBTP_v02.Database
 
         public static string GetStringConnector => _connStr;
 
+        internal static void RequireExportSchema(SQLiteConnection connection, SQLiteTransaction? transaction = null)
+        {
+            const string sql = @"
+SELECT
+    (SELECT COUNT(*) FROM pragma_table_info('LichSuCat')
+     WHERE name IN ('FlgXuatKho','NguoiXacNhanXuat','ThoiGianXuatKho','GhiChuXuatKho')) +
+    (SELECT COUNT(*) FROM pragma_table_info('LichSuLayCuon')
+     WHERE name IN ('FlgXuatKho','NguoiXacNhanXuat','ThoiGianXuatKho','GhiChuXuatKho'));";
+            using var command = new SQLiteCommand(sql, connection, transaction);
+            int columns = System.Convert.ToInt32(command.ExecuteScalar());
+            if (columns != 8)
+                throw new System.InvalidOperationException($"Schema xuất kho B4 có {columns}/8 cột. Kiểm tra migration trước khi tiếp tục.");
+        }
+
         /// <summary>
         /// Mở connection và bật PRAGMA foreign_keys = ON.
         /// Tất cả các hàm trong project phải dùng method này thay vì

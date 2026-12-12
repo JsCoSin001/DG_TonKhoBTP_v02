@@ -220,11 +220,12 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
     {
         public long? ExecutionRevision { get; set; }
         public bool TonTai { get; set; }
+        public bool CoLichSuSaiQuyCach { get; set; }
         public int SoKienYeuCau { get; set; }
         public int SoKienDaThucHien => Rows.Sum(r => r.SoKienDaThucHien);
         public int SoKienDaXuat => Rows.Sum(r => r.SoKienDaXuat);
         public bool HoanThanh => Header != null && Header.TrangThai == "ACTIVE" && SoKienYeuCau > 0 &&
-            Rows.All(r => r.TienDoHopLe) && Rows.Sum(r => r.SoKienYeuCau) == SoKienYeuCau &&
+            !CoLichSuSaiQuyCach && Rows.All(r => r.TienDoHopLe) && Rows.Sum(r => r.SoKienYeuCau) == SoKienYeuCau &&
             SoKienDaThucHien == SoKienYeuCau && SoKienDaXuat == SoKienYeuCau;
         public string TienDoHienThi => $"B3 {SoKienDaThucHien}/{SoKienYeuCau} · B4 {SoKienDaXuat}/{SoKienYeuCau} · " +
             (HoanThanh ? "Hoàn thành" : Header?.TrangThai == "HUY" ? "Đã hủy" : "Chưa hoàn thành");

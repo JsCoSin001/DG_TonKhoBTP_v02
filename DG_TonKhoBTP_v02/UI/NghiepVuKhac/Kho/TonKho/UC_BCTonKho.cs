@@ -110,6 +110,8 @@ namespace DG_TonKhoBTP_v02.UI
             CancelTonKhoRequest();
             if (_tonKhoSelection != null)
                 await ReloadTonKhoAsync();
+            else if (!string.IsNullOrWhiteSpace(btnTimKiem.Text))
+                _tonKhoSearchHelper?.RefreshSuggestions();
             else if (_showingInventory) await TonKho_Excel(false);
         }
 

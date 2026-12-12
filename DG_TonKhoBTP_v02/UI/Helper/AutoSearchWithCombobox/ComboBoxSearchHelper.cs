@@ -123,6 +123,8 @@ namespace DG_TonKhoBTP_v02.UI.Helper.AutoSearchWithCombobox
 
         // ── Event handlers ──────────────────────────────────────────────────────
 
+        internal void RefreshSuggestions() => OnTextUpdate(_comboBox, EventArgs.Empty);
+
         private async void OnTextUpdate(object sender, EventArgs e)
         {
             if (_suppressTextChange) return;

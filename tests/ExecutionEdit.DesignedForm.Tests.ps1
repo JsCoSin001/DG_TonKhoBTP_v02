@@ -34,7 +34,7 @@ function Save-Form {
     return $task.GetAwaiter().GetResult()
 }
 $failed=0
-foreach($name in @('Binding','Input','ExportDraft','ExportReadOnly','ReasonSave','MarkerConfirm','MarkerSave','Conflict','IdenticalReload','Undo','Conversion','Whole','Closing','Rollback')) {
+foreach($name in @('Binding','Input','ExportDraft','ExportIndependentDraft','ExportReadOnly','ExportCancelledPlan','ReasonSave','MarkerConfirm','MarkerSave','Conflict','IdenticalReload','Undo','Conversion','Whole','Closing','Rollback')) {
     if($Case -ne 'All' -and $Case -ne $name){continue}
     $path=$null;$form=$null;$empty=$null
     try {
@@ -42,6 +42,8 @@ foreach($name in @('Binding','Input','ExportDraft','ExportReadOnly','ReasonSave'
         Invoke-EESql "UPDATE B3TinhNangDuLieu SET ChoPhepSua=1 WHERE Ten='EXECUTION_EDIT';"
         if($name -eq 'Input'){Invoke-EESql 'UPDATE KeHoachCatChiTiet SET ChieuDaiCanCat=140 WHERE id=60'}
         if($name -eq 'ExportReadOnly'){Invoke-EESql "UPDATE users SET is_active=0 WHERE username='editor'"}
+        if($name -eq 'ExportCancelledPlan'){Invoke-EESql "UPDATE KeHoach SET TrangThai='HUY' WHERE id=1"}
+        if($name -eq 'ExportIndependentDraft'){$null=Add-EETestCut $path 61 '22222222-2222-4222-8222-222222222222'}
         $q=New-EEObject 'ExecutionDetailQuery' @([long]1,[long]40,$null,[long]70)
         if($name -eq 'Conversion') {
             $converted=Invoke-EEB3 $path cut @{raw_qr='cuontp;MB001;1000;DESIGNED-CONVERT';ke_hoach_id=1;ke_hoach_hang_id=40;group_id=51;detail_id=62;end_value=1000;direction=1;operation_token='44444444-4444-4444-8444-444444444444'}
@@ -141,9 +143,25 @@ foreach($name in @('Binding','Input','ExportDraft','ExportReadOnly','ReasonSave'
             Assert-EE (Save-Form) 'Cancellation lets the retained draft save after revalidation'
             Assert-EE ((Get-EEScalar 'SELECT ChieuDaiCat FROM LichSuCat') -eq 140) 'B3 persists the retained draft only after explicit Save'
         }
-        elseif($name -eq 'ExportReadOnly') {
+        elseif($name -eq 'ExportIndependentDraft') {
+            $person.SelectedValue='inactive'
+            $reason.Text='Only change the performer of cut A'
+            $grid.CurrentCell=$grid.Rows[1].Cells[0]
             $combo=Control 'cbxTrangThaiXuatKho'
-            Assert-EE (-not $combo.Enabled -and $combo.SelectedIndex -eq 1) 'A revoked actor sees export status and cannot operate it'
+            $combo.SelectedIndex=0
+            [EEDesignedFormDriver]::CommitSelection($combo)
+            $deadline=[DateTime]::UtcNow.AddSeconds(12)
+            while(-not $combo.Enabled -and [DateTime]::UtcNow -lt $deadline){[Windows.Forms.Application]::DoEvents();Start-Sleep -Milliseconds 10}
+            Assert-EE ($combo.Enabled -and $combo.SelectedIndex -eq 0) 'Export B completes without losing an independent draft on A'
+            $grid.CurrentCell=$grid.Rows[0].Cells[0]
+            Assert-EE ($person.SelectedValue -eq 'inactive' -and $reason.Text -eq 'Only change the performer of cut A') 'Performer draft for A survives B export'
+            Assert-EE (Save-Form) 'An independent edit of A can save while B remains exported'
+            Assert-EE ((Get-EEScalar 'SELECT FlgXuatKho FROM LichSuCat WHERE KeHoachCatChiTiet_ID=61') -eq 1) 'Independent save leaves B exported'
+            Assert-EE ((Get-EEScalar 'SELECT NguoiThucHien FROM LichSuCat WHERE KeHoachCatChiTiet_ID=60') -eq 'inactive') 'A performer edit is saved'
+        }
+        elseif($name -in @('ExportReadOnly','ExportCancelledPlan')) {
+            $combo=Control 'cbxTrangThaiXuatKho'
+            Assert-EE (-not $combo.Enabled -and $combo.SelectedIndex -eq 1) 'A read-only editor displays the saved export status'
             $combo.SelectedIndex=0
             [EEDesignedFormDriver]::CommitSelection($combo)
             Assert-EE ($script:Dialogs.Count -eq 0 -and (Get-EEScalar 'SELECT FlgXuatKho FROM LichSuCat') -eq 0) 'A read-only editor never prompts or writes'

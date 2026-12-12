@@ -6,7 +6,7 @@ P=Path(__file__).resolve().parents[1]/'DG_TonKhoBTP_v02/Database/Kho/XuatKho'
 exp=(P/'ExecutionEdit_DB.Export.cs').read_text(encoding='utf-8-sig')
 plan=(P/'LapKeHoachCatDay_DB.cs').read_text(encoding='utf-8-sig')
 cut,take=re.search(r'string sql = row.Kind == "CUT" \? @"([\s\S]+?)" : row.Kind == "TAKE" \? @"([\s\S]+?)" : "";',exp).groups()
-qc=re.search(r'new SQLiteCommand\(@"(\s*SELECT qc\.id, qc\.KeHoachHang_ID, qc\.ChieuDai1Cuon,[\s\S]*?)", conn\)',plan).group(1)
+qc=re.search(r'new SQLiteCommand\(@"(\s*WITH TakeHistory AS \([\s\S]*?)", conn\)',plan).group(1)
 parts=re.search(r'const string sql = @"(\s*SELECT kh\.id AS KeHoachHang_ID,\s*n\.id AS Nhom_ID,[\s\S]*?)";',plan).group(1)
 class TestSql(unittest.TestCase):
  def setUp(self):
@@ -20,6 +20,7 @@ class TestSql(unittest.TestCase):
   r=self.rows(cut); self.assertEqual(len(r),1); self.assertEqual(r[0]['ActualLength'],200)
  def test_cut_invalid_markers(self):
   self.c.execute('UPDATE LichSuCat SET SoDauCat=299 WHERE id=1'); self.assertEqual(self.rows(cut),[])
+  self.c.execute('UPDATE LichSuCat SET SoDauCat=-200,SoCuoiCat=0 WHERE id=1'); self.assertEqual(self.rows(cut),[])
  def test_take_identity_and_qty(self):
   self.assertEqual(self.rows(take)[0]['RawQr'],'cuontp;123;500;QA1'); self.c.execute('UPDATE LichSuLayCuon SET SoLuong=2 WHERE id=1'); self.assertEqual(self.rows(take),[])
  def test_take_missing_link(self):

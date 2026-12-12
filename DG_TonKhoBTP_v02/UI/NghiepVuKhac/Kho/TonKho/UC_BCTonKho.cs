@@ -1,4 +1,4 @@
-﻿using DG_TonKhoBTP_v02.Core;
+using DG_TonKhoBTP_v02.Core;
 using DG_TonKhoBTP_v02.Database;
 using DG_TonKhoBTP_v02.Database.Kho;
 using DG_TonKhoBTP_v02.Database.Kho.TonKho;
@@ -206,7 +206,7 @@ namespace DG_TonKhoBTP_v02.UI
             grvShowBaoCao.Columns.Add(new DataGridViewButtonColumn
             {
                 Name = CotXemTonKho, HeaderText = "Thao tác", Text = "Xem",
-                UseColumnTextForButtonValue = true, Width = 75
+                UseColumnTextForButtonValue = true, Width = 75, FlatStyle = FlatStyle.Flat
             });
 
             foreach (var (item, nguon) in rows)
@@ -651,6 +651,36 @@ namespace DG_TonKhoBTP_v02.UI
         }
 
 
+        private static DataTable TaoBangTonKhoExcel(IEnumerable<BCTonKho_ExcelDong> ds)
+        {
+            var bang = new DataTable();
+            bang.Columns.Add("Tên sản phẩm", typeof(string));
+            bang.Columns.Add("Mã sản phẩm", typeof(string));
+            bang.Columns.Add("Đơn vị", typeof(string));
+            bang.Columns.Add("LOT", typeof(string));
+            bang.Columns.Add("Loại", typeof(string));
+            bang.Columns.Add("Số cuộn", typeof(long));
+            bang.Columns.Add("Chiều dài 1 C", typeof(long));
+            bang.Columns.Add("Tồn nguồn (m)", typeof(decimal));
+            bang.Columns.Add("Lưu kho (m)", typeof(decimal));
+            bang.Columns.Add("Tổng tồn (m)", typeof(decimal));
+            bang.Columns.Add("Đặt trước (m)", typeof(decimal));
+            bang.Columns.Add("Tồn khả dụng (m)", typeof(decimal));
+            bang.Columns.Add("Số đầu", typeof(long));
+            bang.Columns.Add("Số cuối", typeof(long));
+            foreach (var item in ds)
+                bang.Rows.Add(item.TenSanPham, item.MaSanPham, item.DonVi,
+                    item.LotHienThiBang, item.Loai == "Cuộn" ? "Cuộn chẵn" : "Cuộn lẻ", item.SoCuon,
+                    item.ThieuChieuDaiHienTai ? DBNull.Value : (object)item.ChieuDaiMoiCuon,
+                    item.ThieuChieuDaiHienTai ? DBNull.Value : (object)item.ChieuDaiTonThucTe,
+                    item.ChieuDaiLuuKho, item.ThieuChieuDaiHienTai ? DBNull.Value : (object)item.ChieuDaiTongTon,
+                    item.ChieuDaiTonDatTruoc,
+                    item.ThieuChieuDaiHienTai ? DBNull.Value : (object)item.ChieuDaiTonKhaDung,
+                    item.SoDau.HasValue ? (object)item.SoDau.Value : DBNull.Value,
+                    item.SoCuoi.HasValue ? (object)item.SoCuoi.Value : DBNull.Value);
+            return bang;
+        }
+
         // Hàm mới, không thay đổi chức năng xuất báo cáo đang có.
         // Có thể nối vào sự kiện nút sau khi thống nhất vị trí kích hoạt.
         public async Task TonKho_Excel(bool flgExcel = false)
@@ -689,35 +719,7 @@ namespace DG_TonKhoBTP_v02.UI
                             MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
                     }
-                    // Helper đã có của dự án; dữ liệu xuất từ cùng danh sách tính tồn.
-                    var bang = new DataTable();
-                    bang.Columns.Add("Tên sản phẩm", typeof(string));
-                    bang.Columns.Add("Mã sản phẩm", typeof(string));
-                    bang.Columns.Add("Đơn vị", typeof(string));
-                    bang.Columns.Add("LOT", typeof(string));
-                    bang.Columns.Add("Loại", typeof(string));
-                    bang.Columns.Add("Số cuộn", typeof(long));
-                    bang.Columns.Add("Chiều dài 1 C", typeof(long));
-                    bang.Columns.Add("Tồn nguồn (m)", typeof(decimal));
-                    bang.Columns.Add("Lưu kho (m)", typeof(decimal));
-                    bang.Columns.Add("Tổng tồn (m)", typeof(decimal));
-                    bang.Columns.Add("Đặt trước (m)", typeof(decimal));
-                    bang.Columns.Add("Tồn khả dụng (m)", typeof(decimal));
-                    bang.Columns.Add("Số đầu", typeof(long));
-                    bang.Columns.Add("Số cuối", typeof(long));
-
-
-                    // Theo phương án 8B: Excel chỉ xuất các cột dữ liệu, KHÔNG có cột button.
-                    foreach (var item in ds)
-                        bang.Rows.Add(item.TenSanPham, item.MaSanPham, item.DonVi,
-                            item.LotHienThiBang, item.Loai == "Cuộn" ? "Cuộn chẵn" : "Cuộn lẻ", item.SoCuon,
-                            item.ThieuChieuDaiHienTai ? DBNull.Value : (object)item.ChieuDaiMoiCuon,
-                            item.ThieuChieuDaiHienTai ? DBNull.Value : (object)item.ChieuDaiTonThucTe,
-                            item.ChieuDaiLuuKho, item.ThieuChieuDaiHienTai ? DBNull.Value : (object)item.ChieuDaiTongTon,
-                            item.ChieuDaiTonDatTruoc,
-                            item.ThieuChieuDaiHienTai ? DBNull.Value : (object)item.ChieuDaiTonKhaDung,
-                            item.SoDau.HasValue ? (object)item.SoDau.Value : DBNull.Value,
-                            item.SoCuoi.HasValue ? (object)item.SoCuoi.Value : DBNull.Value);
+                    var bang = TaoBangTonKhoExcel(ds);
 
                     // ===== CHỌN VỊ TRÍ LƯU FILE EXCEL =====
                     string duongDanExcel;

@@ -23,10 +23,13 @@ def main():
         for reel,qty,flag in c.execute('SELECT TTCuonDay_ID,SoLuong,FlgXuatKho FROM LichSuLayCuon'):
             taken[reel]+=qty
             if not flag: wait_take[reel]+=qty
-        source_by_partial=dict(c.execute('SELECT id,TTCuonDay_ID FROM TonCuonLe'))
+        whole_sources={r[4] for r in a if (r[5] or 0)>0}
+        for reel, source in c.execute('''SELECT l.id, l.TTCuonDay_ID FROM TonCuonLe l
+            JOIN TTCuonDay d ON d.id=l.TTCuonDay_ID
+            JOIN TTNhapKhoTP n ON n.id=d.ThongTinNhapKho_ID AND n.TTThanhPham_ID=l.TTThanhPham_ID'''):
+            if source in whole_sources: converted[source].add(reel)
         for reel,length,kind,flag in c.execute('SELECT TonCuonLe_ID,ChieuDaiCat,LoaiNguon,FlgXuatKho FROM LichSuCat'):
             if not flag: cuts[reel]+=length
-            if kind=='CUON_CHAN': converted[source_by_partial[reel]].add(reel)
         for r in a:
             assert r[8]==taken[r[4]] and r[9]==len(converted[r[4]]) and r[11]==wait_take[r[4]]*(r[6] or 0),(r[4],r)
         for r in b: assert r[19]==cuts[r[0]],r[0]

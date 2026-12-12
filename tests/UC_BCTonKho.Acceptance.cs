@@ -24,7 +24,7 @@ using DG_TonKhoBTP_v02.UI.Helper;
 
 public static class InventoryAcceptance
 {
-    static string root, evidence, fixture, schema, seed;
+    static string root, evidence, fixture, schema, seed, migration;
     static Assembly assembly = typeof(UC_BCTonKho).Assembly;
     static BindingFlags inst = BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
     static Type db = assembly.GetType("DG_TonKhoBTP_v02.Database.Kho.TonKho.BC_TonKho_DB",true);
@@ -46,6 +46,7 @@ public static class InventoryAcceptance
         if(corrupt) text=text.Replace("SoDau INTEGER NOT NULL,SoCuoi INTEGER NOT NULL","SoDau INTEGER,SoCuoi INTEGER");
         DB_Base.SetDatabasePath(fixture);
         Sql("PRAGMA foreign_keys=ON;BEGIN;"+text+"\nALTER TABLE DanhSachMaSP ADD COLUMN Ten_KhongDau TEXT;\n"+seed+"\nCOMMIT;");
+        Sql(migration);
     }
     static object Sql(string sql,bool scalar=false) {
         if(fixture==null || !Path.GetFullPath(fixture).StartsWith(Path.Combine(evidence,"cases")+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
@@ -126,12 +127,16 @@ INSERT INTO TTXuatKho VALUES(1,209,250,0),(2,210,NULL,1);
 COMMIT;");
     }
     static string ZipText(string path,string entry) { using(var z=ZipFile.OpenRead(path))using(var reader=new StreamReader(z.GetEntry(entry).Open()))return reader.ReadToEnd(); }
+    static void ExportDepletedFixtureReel() =>
+        Sql("UPDATE LichSuLayCuon SET FlgXuatKho=1,NguoiXacNhanXuat='qa',ThoiGianXuatKho='2026-12-12T00:00:00Z' WHERE id=72");
     [STAThread] public static int Main(string[] args) {
         Console.OutputEncoding=Encoding.UTF8;
-        root=Path.GetFullPath(args[0]); evidence=Path.Combine(root,"docs","verification","uc-bctonkho-evidence");
+        root=Path.GetFullPath(args[0]);
+        evidence=args.Length>1 && args[1]!="interactive" ? Path.GetFullPath(args[1]) : Path.Combine(root,"docs","verification","uc-bctonkho-evidence");
         Directory.CreateDirectory(Path.Combine(evidence,"cases"));
         schema=File.ReadAllText(Path.Combine(root,"tests","fixtures","execution-edit","base-schema.sql"));
         seed=File.ReadAllText(Path.Combine(root,"tests","UC_BCTonKho.Acceptance.seed.sql"));
+        migration=File.ReadAllText(Path.Combine(root,"database","Migration_B4_20261208.sql"));
         Application.EnableVisualStyles();
         if(args.Length>1 && args[1]=="interactive") {
             Fresh("interactive");UC_BCTonKho uc;using(var host=Host(out uc)) {
@@ -179,13 +184,25 @@ COMMIT;");
         Test("08-01","Partial 396 physical with 150m reserved","396,150",()=>N(Reel(),"ChieuDaiConLai")+","+N(Reel(),"DatCho"));
         Test("08-02","Executed detail excluded; pending details summed once","40",()=>{Sql("INSERT INTO KeHoachCatChiTiet(id,KeHoachCatNhom_ID,ChieuDaiCanCat) VALUES(65,53,40); INSERT INTO LichSuCat(KeHoachCatChiTiet_ID,TonCuonLe_ID,LoaiNguon,ChieuDaiCat,SoDauTruoc,SoCuoiTruoc,SoDauCat,SoCuoiCat,SoDauSau,SoCuoiSau,HeSoChieu,MaQuetThucTe,NguoiThucHien) VALUES(63,303,'CUON_LE',150,1146,600,1146,996,996,600,-1,'QA-DIRECT','qa')");return N(Reel(),"DatCho").ToString();});
         Test("08-03","Partial over-reservation flagged","True,396",()=>{Sql("UPDATE KeHoachCatChiTiet SET ChieuDaiCanCat=500 WHERE id=63");return P(Reel(),"LaBatThuong")+","+N(Reel(),"ChieuDaiConLai");});
-        Test("09-01","Valid exhausted whole filtered both dropdown and detail","0,0,1,1",()=>Rows(Detail(1,105,"")).Count+","+Suggest("QA-DEPLETED").Rows.Count+","+Rows(Detail(1,105,"",true)).Count+","+Suggest("QA-DEPLETED",true).Rows.Count);
+        Test("09-01","Fully exported whole reel filtered both dropdown and detail","0,0,1,1",()=>{
+            ExportDepletedFixtureReel();
+            return Rows(Detail(1,105,"")).Count+","+Suggest("QA-DEPLETED").Rows.Count+","+Rows(Detail(1,105,"",true)).Count+","+Suggest("QA-DEPLETED",true).Rows.Count;
+        });
+        Test("09-05","An exhausted source with a waiting whole reel remains visible","0,100,1",()=>{
+            var row=Rows(Detail(1,105,"")).Single();
+            return N(row,"SoLuong")+","+N(row,"ChieuDaiLuuKho")+","+Suggest("QA-DEPLETED").Rows.Count;
+        });
         Test("09-02","Negative anomaly kept when include all is false","-1,True,1",()=>N(Row(207,1,106,""),"SoLuong")+","+P(Row(207,1,106,""),"LaBatThuong")+","+Suggest("QA-NEGATIVE").Rows.Count);
         Test("10-01","Converted quantity greater than imported flagged","-1,True",()=>{Sql("UPDATE TTCuonDay SET SoCuon=1 WHERE id=201;DELETE FROM LichSuLayCuon WHERE id=71");return N(Row(),"SoLuong")+","+P(Row(),"LaBatThuong");});
         Test("10-02","Missing start marker is visible and flagged","True,True",()=>{Sql("UPDATE TonCuonLe SET SoDau=NULL WHERE id=303");var x=Reel();return P(x,"LaBatThuong")+","+(P(x,"ChieuDaiConLai")==null);},true);
         Test("10-03","ACTIVE zero length anomaly kept","True,0",()=>{Sql("UPDATE TonCuonLe SET SoDau=600 WHERE id=303");return P(Reel(),"LaBatThuong")+","+N(Reel(),"ChieuDaiConLai");});
         Test("10-04","HET positive length anomaly kept","True,396",()=>{Sql("UPDATE TonCuonLe SET TrangThai='HET' WHERE id=303");return P(Reel(),"LaBatThuong")+","+N(Reel(),"ChieuDaiConLai");});
-        Test("10-05","Missing current partial row flagged","True",()=>{Sql("DELETE FROM TonCuonLe WHERE id=303");return P(Rows(Detail(1,104,"")).Single(),"LaBatThuong").ToString();});
+        Test("10-05","Missing current partial row flagged and unlinked reservation preserved","True,150",()=>{
+            Sql("DELETE FROM TonCuonLe WHERE id=303");
+            var source=Rows(Detail(1,104,"")).Single();
+            var orphan=Rows(Detail(2,null,"Dây lẻ trực tiếp")).Single(row=>Equals(P(row,"TonCuonLeId"),303L));
+            return P(source,"LaBatThuong")+","+P(orphan,"DatCho");
+        });
         Test("10-06","Orphan partial with imported header visible","True",()=>{Sql("UPDATE TonCuonLe SET TTCuonDay_ID=99999 WHERE id=303");return P(Reel(),"LaBatThuong").ToString();});
         Test("10-07","Mismatched source link flagged","True",()=>{Sql("UPDATE TonCuonLe SET TTThanhPham_ID=102 WHERE id=301");return Rows(Detail()).Any(x=>N(x,"TonCuonLeId")==301&&Convert.ToBoolean(P(x,"LaBatThuong"))).ToString();});
         Test("10-08","Orphan partial without any import header remains discoverable","1,1",()=>{Sql("DELETE FROM TTNhapKhoTP WHERE id=14");return Rows(Detail(3,303,"")).Count+","+Suggest("QA-DIRECT").Rows.Count;});
@@ -230,10 +247,26 @@ COMMIT;");
         return results.Any(r=>r[4]=="FAIL")?1:0;
     }
     static void UiTests() {
-        Test("11-01","Search renders the shared inventory columns","Tên sản phẩm|Mã|Đvị|LOT / Mã cuộn|Loại|Số cuộn|Chiều dài 1C|Tồn thực tế|Đặt trước|Tồn khả dụng|Số đầu|Số cuối|Thao tác",()=>{
+        Test("11-01","Search renders the shared inventory columns","Tên sản phẩm|Mã|Đvị|LOT / Mã cuộn|Loại|Số cuộn|Chiều dài 1C|Tồn nguồn (m)|Lưu kho (m)|Tổng tồn (m)|Đặt trước (m)|Tồn khả dụng (m)|Số đầu|Số cuối|Thao tác",()=>{
             UC_BCTonKho uc;using(var host=Host(out uc)){Call(uc,"RenderTonKho",Detail());var grid=(DataGridView)F(uc,"grvShowBaoCao");return string.Join("|",grid.Columns.Cast<DataGridViewColumn>().Select(c=>c.HeaderText));}});
-        Test("11-02","Reservation display, source Tag and Xem button","6 cuộn,True,Xem",()=>{
-            UC_BCTonKho uc;using(var host=Host(out uc)){Call(uc,"RenderTonKho",Detail());var g=(DataGridView)F(uc,"grvShowBaoCao");var r=g.Rows.Cast<DataGridViewRow>().Single(x=>N(x.Tag,"TTCuonDayId")==201&&N(x.Tag,"Kieu")==1);return r.Cells["DatTruoc_ExcelMoi"].FormattedValue+","+(r.Tag!=null)+","+r.Cells["Button_ExcelMoi"].FormattedValue;}});
+        Test("11-02","Numeric reservation in meters, source Tag and Xem button","1200,True,Xem",()=>{
+            UC_BCTonKho uc;using(var host=Host(out uc)){Call(uc,"RenderTonKho",Detail());var g=(DataGridView)F(uc,"grvShowBaoCao");var r=g.Rows.Cast<DataGridViewRow>().Single(x=>N(x.Tag,"TTCuonDayId")==201&&N(x.Tag,"Kieu")==1);return r.Cells["DatTruoc_ExcelMoi"].Value+","+(r.Tag!=null)+","+r.Cells["Button_ExcelMoi"].FormattedValue;}});
+        Test("11-05","Current inventory exporter writes five numeric meter values","0,100,100,0,0",()=>{
+            var rows=db.GetMethod("LayTonKhoExcelTheoLoc",BindingFlags.Static|BindingFlags.NonPublic)
+                .Invoke(null,new object[]{true,false});
+            var table=(DataTable)typeof(UC_BCTonKho).GetMethod("TaoBangTonKhoExcel",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new[]{rows});
+            int row=table.Rows.Cast<DataRow>().Select((item,index)=>new{item,index})
+                .Single(x=>Equals(x.item[1],"QA-P4")).index+2;
+            var path=Path.Combine(evidence,"b5-report.xlsx");
+            DG_TonKhoBTP_v02.Helper.ExcelExporter.ExportToPath(table,path);
+            var xml=new System.Xml.XmlDocument();
+            xml.LoadXml(ZipText(path,"xl/worksheets/sheet1.xml"));
+            return string.Join(",",new[]{"H","I","J","K","L"}.Select(col=>{
+                var cell=(System.Xml.XmlElement)xml.SelectSingleNode("//*[local-name()='c' and @r='"+col+row+"']");
+                if(cell.GetAttribute("t")!="" && cell.GetAttribute("t")!="n") throw new InvalidOperationException("Expected numeric Excel cell");
+                return cell.SelectSingleNode("*[local-name()='v']").InnerText;
+            }));
+        });
         Test("11-03","Xem opens the detail without changing the fixture","True",()=>{
             UC_BCTonKho uc;
             using(var host=Host(out uc))
@@ -265,8 +298,10 @@ COMMIT;");
         Test("02-12","Helper selecting item preserves single display text","QA-B",()=>{
             UC_BCTonKho uc;using(var host=Host(out uc)){var helper=F(uc,"_tonKhoSearchHelper");Call(helper,"FireItemSelected",Choice(1,102,"QA-B"));Pump(400);return ((ComboBox)F(uc,"btnTimKiem")).Text;}});
         Test("09-03","Checkbox reloads selected depleted Bin","0,1",()=>{
+            ExportDepletedFixtureReel();
             UC_BCTonKho uc;using(var host=Host(out uc)){Call(uc,"OnTonKhoItemSelected",Choice(1,105,"QA-DEPLETED"));Pump(250);var g=(DataGridView)F(uc,"grvShowBaoCao");int before=g.Rows.Count;((CheckBox)F(uc,"cbxKieuTon")).Checked=true;Pump(250);return before+","+g.Rows.Count;}});
         Test("09-04","Checkbox refreshes already displayed suggestions","1,0",()=>{
+            ExportDepletedFixtureReel();
             UC_BCTonKho uc;using(var host=Host(out uc)){var box=(ComboBox)F(uc,"btnTimKiem");((CheckBox)F(uc,"cbxKieuTon")).Checked=true;box.Text="QA-DEPLETED";typeof(ComboBox).GetMethod("OnTextUpdate",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(box,new object[]{EventArgs.Empty});Pump(650);int before=box.Items.Count;((CheckBox)F(uc,"cbxKieuTon")).Checked=false;Pump(650);return before+","+box.Items.Count;}});
         Test("12-03","Rapid selections newest result wins and Waiting closes","QA-DIRECT,0",()=>{
             UC_BCTonKho uc;using(var host=Host(out uc)){Call(uc,"OnTonKhoItemSelected",Choice(1,102,"QA-B"));Call(uc,"OnTonKhoItemSelected",Choice(3,303,"QA-DIRECT"));Pump(600);var g=(DataGridView)F(uc,"grvShowBaoCao");return g.Rows[0].Cells["MaBinLot_ExcelMoi"].Value+","+CountWaiting();}});
@@ -288,7 +323,7 @@ COMMIT;");
             SQLiteConnection.Changed+=delay;
             try {UC_BCTonKho uc;using(var host=Host(out uc)){Call(uc,"OnTonKhoItemSelected",Choice(1,105,"QA-DEPLETED"));((CheckBox)F(uc,"cbxKieuTon")).Checked=true;Pump(700);return ((DataGridView)F(uc,"grvShowBaoCao")).Rows.Count+","+CountWaiting();}}
             finally{SQLiteConnection.Changed-=delay;}});
-        Test("13-01","Switch inventory to old report and back clears columns/styles","1,13,False",()=>{
+        Test("13-01","Switch inventory to old report and back clears columns/styles","1,15,False",()=>{
             UC_BCTonKho uc;using(var host=Host(out uc)){Call(uc,"RenderTonKho",Detail(1,106,""));var t=new DataTable();t.Columns.Add("OldReport");t.Rows.Add("legacy");Call(uc,"ShowResult",t);var g=(DataGridView)F(uc,"grvShowBaoCao");int n=g.Columns.Count;Call(uc,"RenderTonKho",Detail(1,102,""));return n+","+g.Columns.Count+","+(g.Rows[0].DefaultCellStyle.ForeColor==Color.White);}});
         Test("13-02","btnTonDong executes actual query after inventory view","1,MaBin,True",()=>{
             Sql(@"BEGIN;ALTER TABLE TTThanhPham ADD COLUMN KhoiLuongTruoc REAL;ALTER TABLE TTThanhPham ADD COLUMN KhoiLuongSau REAL;

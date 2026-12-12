@@ -403,14 +403,14 @@ INSERT INTO KeHoachCatChiTiet(id,KeHoachCatNhom_ID,ChieuDaiCanCat) VALUES(67,52,
             $grid = Get-UiControl $control 'grvShowBaoCao'
             (Get-UiControl $control 'btnXemTonKho').PerformClick()
             Wait-Ui { $grid.Columns.Contains('Button_ExcelMoi') -and $grid.Rows.Count -gt 0 } 'Report button did not render inventory rows'
-            $headers = 'Tên sản phẩm|Mã|Đvị|LOT / Mã cuộn|Loại|Số cuộn|Chiều dài 1C|Tồn thực tế|Đặt trước|Tồn khả dụng|Số đầu|Số cuối|Thao tác'
+            $headers = 'Tên sản phẩm|Mã|Đvị|LOT / Mã cuộn|Loại|Số cuộn|Chiều dài 1C|Tồn nguồn (m)|Lưu kho (m)|Tổng tồn (m)|Đặt trước (m)|Tồn khả dụng (m)|Số đầu|Số cuối|Thao tác'
             Assert-Equal ($grid.Columns.HeaderText -join '|') $headers 'Report uses the agreed columns'
             $reportWidths = $grid.Columns.Width -join ','
             $reportHeights = "$($grid.ColumnHeadersHeight)/$($grid.Rows[0].Height)"
             $grid.Sort($grid.Columns['MaSP_ExcelMoi'], [ComponentModel.ListSortDirection]::Descending)
             $row = $grid.Rows | Where-Object { $_.Tag.MaSanPham -eq 'QA-P1' -and $_.Tag.Loai -eq 'Cuộn' -and $_.Tag.ChieuDaiMoiCuon -eq 200 }
             Assert-Equal $row.Cells['MaBinLot_ExcelMoi'].Value 'Nhiều LOT' 'Grouped LOT on the report row'
-            Assert-Equal $row.Cells['DatTruoc_ExcelMoi'].FormattedValue '2 cuộn' 'Report reservation uses whole reel count'
+            Assert-Equal $row.Cells['DatTruoc_ExcelMoi'].Value 400 'Whole reservation is reported in meters'
             $opened = Invoke-RowButton $grid $row 'Button_ExcelMoi' {
                 param($detail)
                 $lots = Get-UiControl $detail 'dgvChiTiet'
@@ -418,9 +418,10 @@ INSERT INTO KeHoachCatChiTiet(id,KeHoachCatNhom_ID,ChieuDaiCanCat) VALUES(67,52,
                 Assert-Equal ((Get-UiControl $detail 'tbxTonThucTe').Text -replace '[., ]','') '1800' 'Summary stock'
                 Assert-Equal (Get-UiControl $detail 'tbxDatTruoc').Text '400' 'Summary reservation'
                 Assert-Equal ((Get-UiControl $detail 'tbxTonKhaDung').Text -replace '[., ]','') '1400' 'Summary availability'
-                $visibleLots = $lots.Rows | ForEach-Object { $_.Cells[0].Value }
+                $visibleLots = $lots.Rows | Select-Object -First 2 | ForEach-Object { $_.Cells[0].Value }
                 Assert-Equal ($visibleLots -join '|') 'E1-265081/5-03-00|QA-B' 'Visible contributors'
-                Assert-Equal (($lots.Rows | ForEach-Object { $_.Cells[1].Value }) -join ',') '6,3' 'Visible contributing counts'
+                Assert-Equal (($lots.Rows | Select-Object -First 2 | ForEach-Object { $_.Cells[1].Value }) -join ',') '6,3' 'Visible contributing counts'
+                Assert-Equal $lots.Rows[2].Cells[0].Value 'E1-265081/5-03-00 / Lấy nguyên' 'TAKE history is shown alongside its source'
                 Assert-Equal $lots.Rows[0].Cells[3].Value 'Dự kiến: 2 cuộn' 'FIFO remains provisional in detail'
                 Assert-Equal $lots.Rows[1].Cells[3].Value '' 'Later LOT is unreserved'
             }
@@ -434,7 +435,7 @@ INSERT INTO KeHoachCatChiTiet(id,KeHoachCatNhom_ID,ChieuDaiCanCat) VALUES(67,52,
             }) $true 'Single LOT detail window opens'
 
             $reel = $grid.Rows | Where-Object { $_.Tag.TonCuonLeId -eq 303 }
-            Assert-Equal $reel.Cells['DatTruoc_ExcelMoi'].FormattedValue '450 m' 'Report partial reservation uses meters'
+            Assert-Equal $reel.Cells['DatTruoc_ExcelMoi'].Value 450 'Partial reservation is reported in meters'
             Assert-Equal (Invoke-RowButton $grid $reel 'Button_ExcelMoi' {
                 param($detail)
                 Assert-Equal (Get-UiControl $detail 'tbxTonThucTe').Text '396' 'Partial stock'

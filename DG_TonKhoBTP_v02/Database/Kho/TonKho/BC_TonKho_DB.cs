@@ -24,6 +24,10 @@ namespace DG_TonKhoBTP_v02.Database.Kho.TonKho
         private const string DuplicateConversionSql = @"(SELECT COUNT(*) - COUNT(DISTINCT lc.TonCuonLe_ID)
             FROM LichSuCat lc JOIN TonCuonLe cl ON cl.id=lc.TonCuonLe_ID
             WHERE lc.LoaiNguon='CUON_CHAN' AND cl.TTCuonDay_ID=cd.id)";
+        private const string ConvertedReelCountSql = @"(SELECT COUNT(*) FROM TonCuonLe cl
+            WHERE cl.TTCuonDay_ID=cd.id AND cl.TTThanhPham_ID=tp.id AND cd.SoCuon>0)";
+        private const string HasConversionHistorySql = @"EXISTS(SELECT 1 FROM LichSuCat lc
+            WHERE lc.TonCuonLe_ID=cl.id AND lc.LoaiNguon='CUON_CHAN')";
 
         // Thứ tự cột được cố định để phép kiểm thử SQL có thể đối chiếu với database thực tế.
         private const string WholeSql = @"
@@ -31,10 +35,7 @@ SELECT cd.id, tp.id, tp.DanhSachSP_ID, COALESCE(sp.Ten,''), COALESCE(tp.MaBin,''
        nk.NgayNhapKho, cd.ChieuDai_1cuon,
        COALESCE(cd.SoCuon,0),
        COALESCE((SELECT SUM(ls.SoLuong) FROM LichSuLayCuon ls WHERE ls.TTCuonDay_ID=cd.id),0),
-       (SELECT COUNT(DISTINCT lc.TonCuonLe_ID) FROM LichSuCat lc
-        JOIN TonCuonLe cl ON cl.id=lc.TonCuonLe_ID
-        WHERE lc.LoaiNguon='CUON_CHAN' AND cl.TTCuonDay_ID=cd.id),
-       " + WholeWaitingMetSql + @", " + DuplicateConversionSql + @"
+       " + ConvertedReelCountSql + @", " + WholeWaitingMetSql + @", " + DuplicateConversionSql + @"
 FROM TTCuonDay cd
 JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
 JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID
@@ -45,11 +46,10 @@ ORDER BY nk.NgayNhapKho, cd.id;";
 
         private const string PartialSql = @"
 SELECT cl.id, cl.SoDau, cl.SoCuoi,
-       CASE WHEN EXISTS(SELECT 1 FROM LichSuCat lc
-          WHERE lc.TonCuonLe_ID=cl.id AND lc.LoaiNguon='CUON_CHAN') THEN 1 ELSE 0 END,
+       CASE WHEN cd.SoDau IS NULL AND cd.SoCuoi IS NULL AND cd.SoCuon>0 THEN 1 ELSE 0 END,
        tp.id, tp.DanhSachSP_ID, COALESCE(sp.Ten,''), COALESCE(tp.MaBin,''),
        cl.MaCuon, cd.id, cd.ChieuDai_1cuon, COALESCE(cl.TrangThai,''), nk.NgayNhapKho, cl.TTThanhPham_ID,
-       " + PartialWaitingMetSql + @"
+       " + PartialWaitingMetSql + @", " + HasConversionHistorySql + @"
 FROM TonCuonLe cl
 JOIN TTCuonDay cd ON cd.id=cl.TTCuonDay_ID
 JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
@@ -136,18 +136,16 @@ WHERE tp.NhapKho=1 AND tp.Temp=0 AND TRIM(sp.Ten)<>''
 UNION
 SELECT 3, cl.id, cl.MaCuon
 FROM TonCuonLe cl JOIN TTThanhPham tp ON tp.id=cl.TTThanhPham_ID
-JOIN TTNhapKhoTP nk ON nk.TTThanhPham_ID=tp.id
 WHERE tp.NhapKho=1 AND tp.Temp=0 AND cl.MaCuon LIKE @pattern ESCAPE '\'
 ORDER BY Loai, GiaTri;";
 
         private const string ProductIdsSql = @"
 SELECT DISTINCT tp.DanhSachSP_ID, COALESCE(sp.Ten,''), COALESCE(sp.Ma,''), COALESCE(sp.DonVi,'')
 FROM TTThanhPham tp
-JOIN TTNhapKhoTP nk ON nk.TTThanhPham_ID=tp.id
 JOIN DanhSachMaSP sp ON sp.id=tp.DanhSachSP_ID
 WHERE tp.NhapKho=1 AND tp.Temp=0
-  AND ((@loai=1 AND tp.id=@id)
-    OR (@loai=2 AND TRIM(sp.Ten)=TRIM(@name))
+  AND (((@loai=1 AND tp.id=@id OR @loai=2 AND TRIM(sp.Ten)=TRIM(@name))
+        AND EXISTS (SELECT 1 FROM TTNhapKhoTP nk WHERE nk.TTThanhPham_ID=tp.id))
     OR (@loai=3 AND EXISTS (SELECT 1 FROM TonCuonLe cl
            WHERE cl.id=@id AND cl.TTThanhPham_ID=tp.id)));";
 
@@ -309,6 +307,10 @@ WHERE tp.NhapKho=1 AND tp.Temp=0
                         DonViDatCho = "m", TrangThai = state, ChieuDaiLuuKho = Convert.ToDecimal(rd[14]) };
                     if (Number(rd, 13) != Number(rd, 4))
                         item.DanhDauLoi("Mã nguồn cuộn lẻ không khớp nguồn nhập kho");
+                    if (converted && Number(rd, 15) == 0)
+                        item.DanhDauLoi("Cuộn chuyển lẻ thiếu lịch sử chuyển từ cuộn chẵn");
+                    if (!converted && !string.Equals(item.MaHienThi, item.MaBinGoc, StringComparison.Ordinal))
+                        item.DanhDauLoi("Mã cuộn lẻ nhập thẳng không khớp LOT nguồn");
                     if (!dau.HasValue || !cuoi.HasValue) item.DanhDauLoi("Thiếu số đầu hoặc số cuối");
                     if (state != "ACTIVE" && state != "HET") item.DanhDauLoi("Trạng thái cuộn không hợp lệ");
                     if (state == "ACTIVE" && item.ChieuDaiConLai == 0) item.DanhDauLoi("Cuộn ACTIVE nhưng đã hết chiều dài");
@@ -407,7 +409,12 @@ WHERE tp.NhapKho=1 AND tp.Temp=0
                     decimal meters = Convert.ToDecimal(rd[1]);
                     var item = rows.FirstOrDefault(x => x.TonCuonLeId == clId);
                     if (item == null)
-                        throw new InvalidOperationException($"Kế hoạch còn đặt trước cho TonCuonLe #{clId}, nhưng không tìm thấy nguồn hợp lệ cho sản phẩm #{productId}.");
+                    {
+                        item = new BCTonKho_DongTon { SanPhamId = productId, TonCuonLeId = clId,
+                            Kieu = BCTonKho_KieuDong.CuonLe, MaHienThi = $"#{clId}", DonViDatCho = "m" };
+                        item.DanhDauLoi($"Kế hoạch còn đặt trước cho TonCuonLe #{clId}, nhưng không tìm thấy nguồn hợp lệ.");
+                        rows.Add(item);
+                    }
                     item.DatCho = meters;
                     if (meters < 0 || (item.ChieuDaiConLai.HasValue && meters > item.ChieuDaiConLai.Value))
                         item.DanhDauLoi("Đặt chỗ cuộn lẻ vượt chiều dài còn thực tế");
@@ -435,9 +442,7 @@ SELECT sp.id, COALESCE(sp.Ten_KhongDau,''), COALESCE(sp.Ma,''), COALESCE(sp.DonV
        COALESCE(tp.MaBin,''),
        COALESCE((SELECT SUM(ls.SoLuong) FROM LichSuLayCuon ls
                  WHERE ls.TTCuonDay_ID=cd.id),0),
-       COALESCE((SELECT COUNT(DISTINCT ls.TonCuonLe_ID) FROM LichSuCat ls
-                 JOIN TonCuonLe cl ON cl.id=ls.TonCuonLe_ID
-                 WHERE ls.LoaiNguon='CUON_CHAN' AND cl.TTCuonDay_ID=cd.id),0),
+       " + ConvertedReelCountSql + @",
        COALESCE(nk.NgayNhapKho,''), " + WholeWaitingMetSql + @", " + DuplicateConversionSql + @"
 FROM TTCuonDay cd
 JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
@@ -497,7 +502,7 @@ SELECT cl.id, sp.id, COALESCE(sp.Ten_KhongDau,''), COALESCE(sp.Ma,''),
        COALESCE(sp.DonVi,''), cl.SoDau, cl.SoCuoi, COALESCE(cl.TrangThai,''),
        cl.TTCuonDay_ID, cd.id, nk.id, tpNguon.id, tp.id,
        cd.SoDau, cd.SoCuoi, COALESCE(cl.MaCuon,''), tpNguon.NhapKho, tpNguon.Temp,
-       COALESCE(tpNguon.MaBin, tp.MaBin, ''), " + PartialWaitingMetSql + @"
+       COALESCE(tpNguon.MaBin, tp.MaBin, ''), " + PartialWaitingMetSql + @", " + HasConversionHistorySql + @", cd.SoCuon
 FROM TonCuonLe cl
 JOIN TTThanhPham tp ON tp.id=cl.TTThanhPham_ID
 JOIN DanhSachMaSP sp ON sp.id=tp.DanhSachSP_ID
@@ -541,6 +546,10 @@ ORDER BY cl.id;";
                             dong.ThemCanhBao($"TonCuonLe #{id}: nguồn nhập kho không tồn tại hoặc khác chủ sở hữu.");
                         if (!rd.IsDBNull(9) && (rd.IsDBNull(13) != rd.IsDBNull(14)))
                             dong.ThemCanhBao($"TonCuonLe #{id}: nguồn nhập có một mốc đầu/cuối bị thiếu.");
+                        if (rd.IsDBNull(13) && rd.IsDBNull(14) && Number(rd, 21) > 0 && Number(rd, 20) == 0)
+                            dong.ThemCanhBao($"TonCuonLe #{id}: thiếu lịch sử chuyển từ cuộn chẵn.");
+                        if (!rd.IsDBNull(13) && !rd.IsDBNull(14) && !string.Equals(dong.MaBinLot, dong.LotNguon, StringComparison.Ordinal))
+                            dong.ThemCanhBao($"TonCuonLe #{id}: mã cuộn lẻ nhập thẳng không khớp LOT nguồn.");
                         if (rd.IsDBNull(16) || rd.IsDBNull(17) ||
                             Convert.ToInt32(rd[16]) != 1 || Convert.ToInt32(rd[17]) != 0)
                             dong.ThemCanhBao($"TonCuonLe #{id}: nguồn nhập không còn hợp lệ.");
@@ -637,8 +646,13 @@ SELECT NhuCau.*, CanLay + CanCat FROM NhuCau;";
                 // Giữ tổng theo SUM của SQLite cho cả dữ liệu cũ có chiều dài thập phân.
                 const string sqlDatLe = @"
 SELECT n.TonCuonLe_ID, kh.DanhSachMaSP_ID, COALESCE(SUM(ct.ChieuDaiCanCat),0),
-       k.id, COALESCE(k.MaKeHoach,'')" + PendingPartialSegmentsSourceSql + @"
+       k.id, COALESCE(k.MaKeHoach,''),
+       (SELECT COALESCE(sp.Ten_KhongDau, '') FROM DanhSachMaSP sp WHERE sp.id=kh.DanhSachMaSP_ID),
+       (SELECT COALESCE(sp.Ma, '') FROM DanhSachMaSP sp WHERE sp.id=kh.DanhSachMaSP_ID),
+       (SELECT COALESCE(sp.DonVi, '') FROM DanhSachMaSP sp WHERE sp.id=kh.DanhSachMaSP_ID)"
+       + PendingPartialSegmentsSourceSql + @"
 GROUP BY n.TonCuonLe_ID, kh.DanhSachMaSP_ID, k.id;";
+                var thieuNguonLe = new Dictionary<(long CuonId, long SanPhamId), BCTonKho_ExcelDong>();
                 using (var cmd = new SQLiteCommand(sqlDatLe, conn, tx))
                 {
                     cmd.Parameters.AddWithValue("@cuonId", DBNull.Value);
@@ -648,10 +662,19 @@ GROUP BY n.TonCuonLe_ID, kh.DanhSachMaSP_ID, k.id;";
                             long clId = Convert.ToInt64(rd[0]);
                             long spId = Convert.ToInt64(rd[1]);
                             decimal datTruoc = Convert.ToDecimal(rd[2]);
-                            if (!cuonLeTheoId.TryGetValue(clId, out var dong))
-                                throw new InvalidOperationException($"Kế hoạch còn đặt trước cho TonCuonLe #{clId}, nhưng cuộn không tìm thấy trong nguồn nhập kho hợp lệ.");
-                            if (dong.DanhSachMaSPId != spId)
-                                throw new InvalidOperationException($"TonCuonLe #{clId}: sản phẩm ở kế hoạch không khớp sản phẩm của cuộn.");
+                            if (!cuonLeTheoId.TryGetValue(clId, out var dong) || dong.DanhSachMaSPId != spId)
+                            {
+                                if (!thieuNguonLe.TryGetValue((clId, spId), out dong))
+                                {
+                                    dong = new BCTonKho_ExcelDong { TonCuonLeId = clId, DanhSachMaSPId = spId,
+                                        TenSanPham = String(rd, 5), MaSanPham = String(rd, 6), DonVi = String(rd, 7),
+                                        MaBinLot = $"#{clId}", Loai = "Lẻ", ThieuChieuDaiHienTai = true,
+                                        ChiTiet = kemChiTiet ? new BCTonKho_ChiTietDong() : null };
+                                    dong.ThemCanhBao($"TonCuonLe #{clId}: đặt trước không có nguồn hợp lệ cho sản phẩm này.");
+                                    thieuNguonLe.Add((clId, spId), dong);
+                                    cuonLe.Add(dong);
+                                }
+                            }
                             dong.ChieuDaiTonDatTruoc += datTruoc;
                             if (datTruoc != 0)
                                 dong.ChiTiet?.ThemDatTruoc(new BCTonKho_DatTruocKeHoach

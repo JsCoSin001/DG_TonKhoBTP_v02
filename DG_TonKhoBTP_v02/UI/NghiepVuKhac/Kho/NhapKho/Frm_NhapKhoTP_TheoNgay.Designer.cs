@@ -33,7 +33,6 @@
             this.panel2 = new System.Windows.Forms.Panel();
             this.groupBox4 = new System.Windows.Forms.GroupBox();
             this.tableLayoutPanel1 = new System.Windows.Forms.TableLayoutPanel();
-            this.btnTimKiem = new System.Windows.Forms.Button();
             this.label4 = new System.Windows.Forms.Label();
             this.dtNgayBD = new System.Windows.Forms.DateTimePicker();
             this.dtNgayKT = new System.Windows.Forms.DateTimePicker();
@@ -46,6 +45,9 @@
             this.cbxLOT = new System.Windows.Forms.ComboBox();
             this.label3 = new System.Windows.Forms.Label();
             this.cbxMay = new System.Windows.Forms.ComboBox();
+            this.flowLayoutPanel1 = new System.Windows.Forms.FlowLayoutPanel();
+            this.btnTimKiem = new System.Windows.Forms.Button();
+            this.btnTaoTonDau = new System.Windows.Forms.Button();
             this.cbxAll = new System.Windows.Forms.CheckBox();
             this.btnNhapKho = new System.Windows.Forms.Button();
             this.groupBox2 = new System.Windows.Forms.GroupBox();
@@ -56,12 +58,11 @@
             this.groupBox3 = new System.Windows.Forms.GroupBox();
             this.tableLayoutPanel2 = new System.Windows.Forms.TableLayoutPanel();
             this.cbxXuatExcel = new System.Windows.Forms.CheckBox();
-            this.flowLayoutPanel1 = new System.Windows.Forms.FlowLayoutPanel();
-            this.btnTaoTonDau = new System.Windows.Forms.Button();
             this.panel1.SuspendLayout();
             this.panel2.SuspendLayout();
             this.groupBox4.SuspendLayout();
             this.tableLayoutPanel1.SuspendLayout();
+            this.flowLayoutPanel1.SuspendLayout();
             this.groupBox2.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.dsNhapKho)).BeginInit();
             this.panel3.SuspendLayout();
@@ -69,7 +70,6 @@
             this.panel5.SuspendLayout();
             this.groupBox3.SuspendLayout();
             this.tableLayoutPanel2.SuspendLayout();
-            this.flowLayoutPanel1.SuspendLayout();
             this.SuspendLayout();
             // 
             // panel1
@@ -150,15 +150,6 @@
             this.tableLayoutPanel1.Size = new System.Drawing.Size(1303, 74);
             this.tableLayoutPanel1.TabIndex = 0;
             // 
-            // btnTimKiem
-            // 
-            this.btnTimKiem.Location = new System.Drawing.Point(3, 3);
-            this.btnTimKiem.Name = "btnTimKiem";
-            this.btnTimKiem.Size = new System.Drawing.Size(113, 37);
-            this.btnTimKiem.TabIndex = 1;
-            this.btnTimKiem.Text = "Tìm kiếm";
-            this.btnTimKiem.UseVisualStyleBackColor = true;
-            // 
             // label4
             // 
             this.label4.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
@@ -223,7 +214,7 @@
             // 
             this.cbxTimTenSp.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
             this.cbxTimTenSp.FormattingEnabled = true;
-            this.cbxTimTenSp.Location = new System.Drawing.Point(513, 38);
+            this.cbxTimTenSp.Location = new System.Drawing.Point(513, 40);
             this.cbxTimTenSp.Name = "cbxTimTenSp";
             this.cbxTimTenSp.Size = new System.Drawing.Size(280, 26);
             this.cbxTimTenSp.TabIndex = 3;
@@ -267,7 +258,7 @@
             // 
             this.cbxLOT.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
             this.cbxLOT.FormattingEnabled = true;
-            this.cbxLOT.Location = new System.Drawing.Point(799, 38);
+            this.cbxLOT.Location = new System.Drawing.Point(799, 40);
             this.cbxLOT.Name = "cbxLOT";
             this.cbxLOT.Size = new System.Drawing.Size(194, 26);
             this.cbxLOT.TabIndex = 3;
@@ -293,6 +284,34 @@
             this.cbxMay.Name = "cbxMay";
             this.cbxMay.Size = new System.Drawing.Size(104, 26);
             this.cbxMay.TabIndex = 2;
+            // 
+            // flowLayoutPanel1
+            // 
+            this.flowLayoutPanel1.Controls.Add(this.btnTimKiem);
+            this.flowLayoutPanel1.Controls.Add(this.btnTaoTonDau);
+            this.flowLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.flowLayoutPanel1.Location = new System.Drawing.Point(999, 31);
+            this.flowLayoutPanel1.Name = "flowLayoutPanel1";
+            this.flowLayoutPanel1.Size = new System.Drawing.Size(301, 40);
+            this.flowLayoutPanel1.TabIndex = 5;
+            // 
+            // btnTimKiem
+            // 
+            this.btnTimKiem.Location = new System.Drawing.Point(3, 3);
+            this.btnTimKiem.Name = "btnTimKiem";
+            this.btnTimKiem.Size = new System.Drawing.Size(113, 37);
+            this.btnTimKiem.TabIndex = 1;
+            this.btnTimKiem.Text = "Tìm kiếm";
+            this.btnTimKiem.UseVisualStyleBackColor = true;
+            // 
+            // btnTaoTonDau
+            // 
+            this.btnTaoTonDau.Location = new System.Drawing.Point(122, 3);
+            this.btnTaoTonDau.Name = "btnTaoTonDau";
+            this.btnTaoTonDau.Size = new System.Drawing.Size(113, 37);
+            this.btnTaoTonDau.TabIndex = 1;
+            this.btnTaoTonDau.Text = "Tạo tồn đầu";
+            this.btnTaoTonDau.UseVisualStyleBackColor = true;
             // 
             // cbxAll
             // 
@@ -407,25 +426,6 @@
             this.cbxXuatExcel.Text = "Xuất excel";
             this.cbxXuatExcel.UseVisualStyleBackColor = true;
             // 
-            // flowLayoutPanel1
-            // 
-            this.flowLayoutPanel1.Controls.Add(this.btnTimKiem);
-            this.flowLayoutPanel1.Controls.Add(this.btnTaoTonDau);
-            this.flowLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.flowLayoutPanel1.Location = new System.Drawing.Point(999, 31);
-            this.flowLayoutPanel1.Name = "flowLayoutPanel1";
-            this.flowLayoutPanel1.Size = new System.Drawing.Size(301, 40);
-            this.flowLayoutPanel1.TabIndex = 5;
-            // 
-            // btnTaoTonDau
-            // 
-            this.btnTaoTonDau.Location = new System.Drawing.Point(122, 3);
-            this.btnTaoTonDau.Name = "btnTaoTonDau";
-            this.btnTaoTonDau.Size = new System.Drawing.Size(113, 37);
-            this.btnTaoTonDau.TabIndex = 1;
-            this.btnTaoTonDau.Text = "Tạo tồn đầu";
-            this.btnTaoTonDau.UseVisualStyleBackColor = true;
-            // 
             // Frm_NhapKhoTP_TheoNgay
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 16F);
@@ -444,6 +444,7 @@
             this.groupBox4.ResumeLayout(false);
             this.tableLayoutPanel1.ResumeLayout(false);
             this.tableLayoutPanel1.PerformLayout();
+            this.flowLayoutPanel1.ResumeLayout(false);
             this.groupBox2.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)(this.dsNhapKho)).EndInit();
             this.panel3.ResumeLayout(false);
@@ -452,7 +453,6 @@
             this.groupBox3.ResumeLayout(false);
             this.tableLayoutPanel2.ResumeLayout(false);
             this.tableLayoutPanel2.PerformLayout();
-            this.flowLayoutPanel1.ResumeLayout(false);
             this.ResumeLayout(false);
 
         }

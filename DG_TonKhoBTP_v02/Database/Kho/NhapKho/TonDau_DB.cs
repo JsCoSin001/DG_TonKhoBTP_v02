@@ -99,8 +99,8 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
             string ngay = lucNhap.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             tpId = Convert.ToInt64(GiaTriTonDau(conn, tran, @"
                 INSERT INTO TTThanhPham
-                    (DanhSachSP_ID, MaBin, NhapKho, Temp, ChieuDaiSau, KhoiLuongSau, GhiChu, DateInsert)
-                VALUES (@SpId, @MaBin, 1, 0, 0, NULL, @GhiChu, @LucNhap);
+                    (DanhSachSP_ID, MaBin, NhapKho, Temp, ChieuDaiSau, KhoiLuongSau, GhiChu, DateInsert, CongDoan)
+                VALUES (@SpId, @MaBin, 1, 0, 0, NULL, @GhiChu, @LucNhap, '5');
                 SELECT last_insert_rowid();",
                 P("@SpId", sanPhamId), P("@MaBin", ma), P("@GhiChu", GhiChuNguonTonDau),
                 P("@LucNhap", lucNhap.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))));

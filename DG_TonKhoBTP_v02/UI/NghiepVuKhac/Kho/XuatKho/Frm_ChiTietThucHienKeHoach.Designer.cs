@@ -75,6 +75,7 @@
             this.lblTacDong = new System.Windows.Forms.Label();
             this.btnLuuThayDoi = new System.Windows.Forms.Button();
             this.btnĐóng = new System.Windows.Forms.Button();
+            this.cbxTrangThaiXuatKho = new System.Windows.Forms.ComboBox();
             this.panel1.SuspendLayout();
             this.groupBox1.SuspendLayout();
             this.tableLayoutPanel1.SuspendLayout();
@@ -471,6 +472,7 @@
             this.tableLayoutPanel2.Controls.Add(this.dtNgayThucHien, 1, 2);
             this.tableLayoutPanel2.Controls.Add(this.tbxQr, 0, 4);
             this.tableLayoutPanel2.Controls.Add(this.tbxNguonNhap, 1, 4);
+            this.tableLayoutPanel2.Controls.Add(this.cbxTrangThaiXuatKho, 1, 0);
             this.tableLayoutPanel2.Dock = System.Windows.Forms.DockStyle.Top;
             this.tableLayoutPanel2.Font = new System.Drawing.Font("Tahoma", 11.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.tableLayoutPanel2.Location = new System.Drawing.Point(3, 3);
@@ -493,7 +495,7 @@
             this.lblTenNhomNghiepVu.Name = "lblTenNhomNghiepVu";
             this.lblTenNhomNghiepVu.Size = new System.Drawing.Size(289, 18);
             this.lblTenNhomNghiepVu.TabIndex = 0;
-            this.lblTenNhomNghiepVu.Text = "Chi tiết cắt lẻ";
+            this.lblTenNhomNghiepVu.Text = "Trạng thái";
             // 
             // label1
             // 
@@ -647,6 +649,19 @@
             this.btnĐóng.Text = "Đóng";
             this.btnĐóng.UseVisualStyleBackColor = true;
             // 
+            // cbxTrangThaiXuatKho
+            // 
+            this.cbxTrangThaiXuatKho.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
+            this.cbxTrangThaiXuatKho.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.cbxTrangThaiXuatKho.FormattingEnabled = true;
+            this.cbxTrangThaiXuatKho.Items.AddRange(new object[] {
+            "Đã xuất kho",
+            "Chưa xuất kho"});
+            this.cbxTrangThaiXuatKho.Location = new System.Drawing.Point(298, 7);
+            this.cbxTrangThaiXuatKho.Name = "cbxTrangThaiXuatKho";
+            this.cbxTrangThaiXuatKho.Size = new System.Drawing.Size(290, 26);
+            this.cbxTrangThaiXuatKho.TabIndex = 5;
+            // 
             // Frm_ChiTietThucHienKeHoach
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 16F);
@@ -729,5 +744,6 @@
         private System.Windows.Forms.TextBox textBox1;
         private System.Windows.Forms.Label label15;
         private System.Windows.Forms.TextBox textBox2;
+        private System.Windows.Forms.ComboBox cbxTrangThaiXuatKho;
     }
 }

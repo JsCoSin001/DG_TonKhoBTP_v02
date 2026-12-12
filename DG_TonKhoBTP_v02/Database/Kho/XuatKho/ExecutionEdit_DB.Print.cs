@@ -76,10 +76,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                             {
                                 var data=ValidateExportLineage(conn,tx,q,row);
                                 if (N(data,"DanhSachMaSP_ID")!=model.DanhSachMaSP_ID) throw new InvalidOperationException("Sai sản phẩm.");
-                                string qr=row.Kind=="CUT" ? BuildCutExportQr(row.HistoryId,T(data,"ProductCode"),row.ActualCutLength.Value,row.CutStart,row.CutEnd,row.ReelId.Value,T(data,"MaKeHoach")) : T(data,"RawQr");
-                                string note="Kế hoạch " + T(data,"MaKeHoach") + (row.Kind=="CUT"?$" · Mốc {row.CutStart} → {row.CutEnd}":" · Lấy nguyên");
-                                result.Items.Add(MakeLabel(row.Kind+":"+row.HistoryId,row.Kind=="CUT"?"Đoạn cắt #"+row.HistoryId:"Cuộn nguyên #"+row.HistoryId,
-                                    qr,T(data,"ProductName"),T(data,"ProductCode"),T(data,"SourceCode"),N(data,"ActualLength"),row.ExportFlag==1,note));
+                                result.Items.Add(MakeExecutionLabel(row, data));
                             }
                             catch (Exception ex) { result.Warnings.Add(row.RowKey+": "+ex.Message); }
                         }
@@ -127,6 +124,35 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             var duplicate=new HashSet<string>(result.Items.GroupBy(i=>i.Label.MaBin,StringComparer.Ordinal).Where(g=>g.Count()>1).Select(g=>g.Key),StringComparer.Ordinal);
             if(duplicate.Count>0) { result.Warnings.Add("Bỏ qua QR trùng định danh: "+duplicate.Count); result.Items.RemoveAll(i=>duplicate.Contains(i.Label.MaBin)); }
             return result;
+        }
+
+        internal static ExecutionPrintItem ReadExecutionPrintItem(ExecutionDetailQuery query, ExecutionDetailRow expected)
+        {
+            using var conn = DB_Base.OpenConnection();
+            using var tx = conn.BeginTransaction(true);
+            var snapshot = Load(conn, tx, query);
+            var row = snapshot.Rows.SingleOrDefault(r => r.Done && r.Kind == expected.Kind &&
+                r.HistoryId == expected.HistoryId && r.RowKey == expected.RowKey);
+            if (row == null || !row.ExportFlag.HasValue || ExecutionEditAudit.Json(row) != ExecutionEditAudit.Json(expected))
+                throw new InvalidOperationException("Kiện đã thay đổi hoặc không còn hiệu lực. Vui lòng tải lại chi tiết trước khi in.");
+
+            var item = MakeExecutionLabel(row, ValidateExportLineage(conn, tx, query, row));
+            tx.Commit();
+            return item;
+        }
+
+        private static ExecutionPrintItem MakeExecutionLabel(ExecutionDetailRow row, DataRow data)
+        {
+            bool cut = row.Kind == "CUT";
+            string plan = T(data, "MaKeHoach");
+            string product = T(data, "ProductCode");
+            string qr = cut
+                ? BuildCutExportQr(row.HistoryId, product, row.ActualCutLength!.Value, row.CutStart, row.CutEnd, row.ReelId!.Value, plan)
+                : T(data, "RawQr");
+            string note = "Kế hoạch " + plan + (cut ? $" · Mốc {row.CutStart} → {row.CutEnd}" : " · Lấy nguyên");
+            string title = cut ? "Đoạn cắt #" + row.HistoryId : "Cuộn nguyên #" + row.HistoryId;
+            return MakeLabel(row.Kind + ":" + row.HistoryId, title, qr, T(data, "ProductName"), product,
+                T(data, "SourceCode"), N(data, "ActualLength"), row.ExportFlag == 1, note);
         }
     }
 }

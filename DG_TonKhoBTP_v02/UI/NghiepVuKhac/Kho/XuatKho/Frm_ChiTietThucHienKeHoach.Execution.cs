@@ -1,5 +1,7 @@
 ﻿using DG_TonKhoBTP_v02.Database.Kho.XuatKho;
+using DG_TonKhoBTP_v02.Models;
 using DG_TonKhoBTP_v02.Models.Kho.XuatKho;
+using DG_TonKhoBTP_v02.Printer;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -30,6 +32,10 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
         private bool _binding, _saving, _closing, _allowClose;
         internal ExecutionEditResult? LastSaveResult { get; private set; }
         internal Func<string, MessageBoxButtons, DialogResult>? DialogPrompt { get; set; }
+        internal Action<PrinterModel> PrintExecutionLabel { get; set; } = PrintHelper.PrintLabel;
+        internal Func<string, string?>? ReprintReasonPrompt { get; set; }
+        private const string PrintColumn = "colInTem";
+        private bool _printing;
         private bool HasChanges => _draft.HasChanges || _markerInputs.Count != 0 || ChangedCuts().Any();
 
         internal Frm_ChiTietThucHienKeHoach(ExecutionDetailQuery query, string productName)
@@ -44,6 +50,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             components ??= new Container();
             _previewTimer = new Timer(components) { Interval = 350 };
             ConfigureDataControls();
+            grvDsChiTietCuon.CellContentClick += PrintExecutionRow;
             grvDsChiTietCuon.CurrentCellChanged += (s, e) => { if (!_binding) BindSelected(); };
             grvDsChiTietCuon.CurrentCellDirtyStateChanged += (s, e) => {
                 if (grvDsChiTietCuon.IsCurrentCellDirty) grvDsChiTietCuon.CommitEdit(DataGridViewDataErrorContexts.Commit);
@@ -77,6 +84,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 DataSource = new[] { "Đã thực hiện", "Chưa thực hiện" }, FlatStyle = FlatStyle.Flat });
             grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colXuatKho", HeaderText = "Xuất kho", Width = 115, ReadOnly = true });
             grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colMaCuon", HeaderText = "QR / Mã cuộn", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, ReadOnly = true });
+            grid.Columns.Add(new DataGridViewButtonColumn { Name = PrintColumn, HeaderText = "Tem", Width = 80, ReadOnly = true, FlatStyle = FlatStyle.Flat });
             // Single-line text cells use native end ellipsis without shortening their stored values.
             grid.DefaultCellStyle.WrapMode = DataGridViewTriState.False;
             grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.None;
@@ -120,6 +128,10 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                     int i = grvDsChiTietCuon.Rows.Add(row.Quantity, row.ActualCutLength ?? row.Length, row.Description,
                         row.GroupId.HasValue ? row.GroupId + " / " + row.DetailId : "—", edit?.Undo == true ? "Chưa thực hiện" : row.Status, row.ExportFlag==1?"Đã xuất kho":row.ExportFlag==0?"Chưa xuất kho":"—", row.RawQr);
                     var r = grvDsChiTietCuon.Rows[i]; r.Tag = row;
+                    if (row.Done && row.HistoryId > 0)
+                        r.Cells[PrintColumn].Value = "In tem";
+                    else
+                        r.Cells[PrintColumn] = new DataGridViewTextBoxCell();
                     r.Cells["colTrangThai"].ReadOnly = !_snapshot.EditingEnabled || !row.Done || row.ExportFlag == 1 || row.OperationToken.Length == 0;
                     if (row.RowKey == key) grvDsChiTietCuon.CurrentCell = r.Cells[0];
                 }
@@ -156,6 +168,56 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
             if (cuts.Count > 0) details.Add("Cắt: " + cuts.Count(x => x.Done) + "/" + cuts.Count + " đoạn");
             details.Add("Xuất: " + _snapshot.Rows.Where(r=>r.ExportFlag==1).Sum(r=>r.Quantity) + "/" + _snapshot.Rows.Sum(r=>r.Quantity) + " kiện");
             lblThongTinSP.Text = string.Join(" · ", details);
+        }
+
+        private void PrintExecutionRow(object sender, DataGridViewCellEventArgs e)
+        {
+            if (_binding || _saving || _printing || e.RowIndex < 0 || e.ColumnIndex < 0 ||
+                grvDsChiTietCuon.Columns[e.ColumnIndex].Name != PrintColumn ||
+                !(grvDsChiTietCuon.Rows[e.RowIndex].Tag is ExecutionDetailRow row) || !row.Done || row.HistoryId <= 0)
+                return;
+
+            _printing = true;
+            try
+            {
+                var item = ExecutionEdit_DB.ReadExecutionPrintItem(_snapshot.Query, row);
+                if (item.Exported)
+                {
+                    string? reason = ReprintReasonPrompt != null
+                        ? ReprintReasonPrompt(item.Caption)
+                        : AskReprintReason(item.Caption);
+                    if (string.IsNullOrWhiteSpace(reason)) return;
+                    var current = ExecutionEdit_DB.ReadExecutionPrintItem(_snapshot.Query, row);
+                    if (current.Fingerprint != item.Fingerprint)
+                        throw new InvalidOperationException("Dữ liệu tem đã thay đổi. Vui lòng tải lại chi tiết trước khi in.");
+                    item = current;
+                }
+
+                PrintExecutionLabel(item.Label);
+                ShowError("Đã gửi 1 tem đến máy in.");
+            }
+            catch (Exception ex) { ShowError("Không thể in tem. " + ex.Message); }
+            finally { _printing = false; }
+        }
+
+        private string? AskReprintReason(string caption)
+        {
+            using var dialog = new Form
+            {
+                Text = "In lại tem đã xuất kho", StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.FixedDialog, ClientSize = new Size(420, 135),
+                MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false
+            };
+            var label = new Label { Text = caption + Environment.NewLine + "Nhập lý do để xác nhận in lại 1 tem.",
+                Location = new Point(12, 12), Width = 396, Height = 40 };
+            var input = new TextBox { Location = new Point(12, 55), Width = 396, MaxLength = 500 };
+            var print = new Button { Text = "In lại", Location = new Point(252, 92), Enabled = false, DialogResult = DialogResult.OK };
+            var cancel = new Button { Text = "Hủy", Location = new Point(333, 92), DialogResult = DialogResult.Cancel };
+            input.TextChanged += (s, e) => print.Enabled = !string.IsNullOrWhiteSpace(input.Text);
+            dialog.Controls.AddRange(new Control[] { label, input, print, cancel });
+            dialog.AcceptButton = print;
+            dialog.CancelButton = cancel;
+            return dialog.ShowDialog(this) == DialogResult.OK ? input.Text.Trim() : null;
         }
 
         private void BindSelected()

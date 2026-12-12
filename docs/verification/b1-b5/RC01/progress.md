@@ -28,3 +28,9 @@
 - Ruling: Hai kiểm thử WinForms cho nhánh báo cáo sản xuất cũ trong harness B5 cần chờ lưới nhận DataSource và form chờ đóng trên STA. Hai ca chạy lại riêng đều đạt. Bằng chứng tổng hợp là 87/87, gồm 85/87 trong lượt đầy đủ và 2/2 chạy lại.
 - Reviewer rà từ `7dd6cf8` tới `5ecb2f5`. Các phát hiện chính gồm lineage khi hủy B4, schema thiếu, tiến độ B2 sai liên kết, B5 sai chủ nguồn, lỗi tải lại sau commit và menu in chưa duyệt. Các bản sửa được lưu ở các commit sau lượt rà.
 - Báo cáo trên máy nằm trong `QA_REPORT_FINAL`. Ma trận [TC_matrix.tsv](TC_matrix.tsv) ghi từng ca và mức bằng chứng. Các đầu vào nhạy cảm như bản sao SQLite không được đưa vào commit.
+
+## In từng kiện trong Chi tiết thực hiện
+
+Chủ dự án đã duyệt vị trí mới trong `Frm_ChiTietThucHienKeHoach`. Cột **Tem** có nút **In tem** ở dòng đã thực hiện. Nút chỉ gửi một tem theo loại và ID lịch sử của dòng được bấm, lấy từ dữ liệu đã lưu. In lại kiện đã xuất cần lý do và đọc lại dữ liệu sau khi xác nhận. Menu chọn nhiều tem tại B2 vẫn tạm dừng.
+
+Bằng chứng cục bộ trong `QA_REPORT_FINAL/Print-single-row-*`: rebuild Debug/Release x64, WinForms với bộ nhận lệnh in kiểm thử, codec QR và tích hợp B1–B5. Không có lượt in vật lý.

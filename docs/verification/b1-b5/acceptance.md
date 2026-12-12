@@ -22,7 +22,7 @@ Runner tạo thư mục mới, build Debug từ nguồn và chạy các bài ki�
 1. Nhập cuộn lẻ 500 m, lập kế hoạch 200 m và thực hiện cắt. Đối chiếu theo thứ tự nguồn, lưu kho, tổng, đặt trước và khả dụng. Kỳ vọng `500/0/500/200/300` sau B2 và `300/200/500/0/300` sau B3.
 2. Trong chi tiết thực hiện, nhập nháp B3 là 180 m. Chọn xuất và xác nhận. Kiểm tra B4 dùng 200 m đã lưu, B5 là `300/0/300/0/300`, tiến độ xuất tăng và bản nháp vẫn còn. Thử lưu B3, sau đó hủy xuất và lưu lại nháp. Đối chiếu `320/180/500/0/320` với kế hoạch vẫn 200 m.
 3. Thử với cuộn nguồn đã hết nhưng có hàng lưu kho, dòng đặt trước thiếu nguồn và cuộn chẵn đã chuyển lẻ. So bảng, chi tiết và Excel theo cùng bộ lọc tại cùng thời điểm.
-4. Đối chiếu dữ liệu tem trên fixture. Hủy B4 giữ nguyên mã QR. Sửa chiều dài/mốc B3 đổi nội dung QR. Hoàn tác làm tem xuất của lịch sử đó hết hiệu lực. Giao diện chọn và in lại tem đang tạm dừng theo quyết định của chủ dự án.
+4. Trong **Chi tiết thực hiện**, bấm **In tem** trên từng dòng đã thực hiện. Mỗi lần bấm gửi một tem của đúng kiện. Kiểm tra dòng chưa thực hiện không có nút, nháp B3 không lên tem, kiện đã xuất yêu cầu lý do và hệ thống chặn in nếu kiện thay đổi trong lúc xác nhận. Hủy B4 giữ nguyên QR. Sửa chiều dài hoặc mốc B3 đổi nội dung QR. Hoàn tác làm tem xuất của lịch sử đó hết hiệu lực. Xác nhận trên máy in thực tế theo cấu hình của máy nghiệm thu.
 5. Dùng [ma trận nghiệm thu](RC01/TC_matrix.tsv) để chạy những ca còn thiếu bằng chứng. Phân biệt runner C#, PHP bridge cục bộ, thiết bị in và Android thật.
 
 Fixture có lịch sử cắt mặc định chưa xuất. Số lưu kho 33.701 m là trạng thái của bản mẫu đã di trú. Nghiệm thu thiết bị và liên ứng dụng phụ thuộc [AD01–AD08](RC01/TODO_ANDROID_LARAVEL.md).

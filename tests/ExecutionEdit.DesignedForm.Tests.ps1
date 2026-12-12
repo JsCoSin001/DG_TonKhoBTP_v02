@@ -27,6 +27,10 @@ public static class EEDesignedFormDriver {
 '@
 function Control($name) { return $form.Controls.Find($name,$true)[0] }
 function Invoke-Form($name) { return $type.GetMethod($name,$flags).Invoke($form,@()) }
+function Click-PrintCell($grid,[int]$row) {
+    $argsForCell=[Windows.Forms.DataGridViewCellEventArgs]::new($grid.Columns['colInTem'].Index,$row)
+    $grid.GetType().GetMethod('OnCellContentClick',$flags).Invoke($grid,@($argsForCell))
+}
 function Save-Form {
     $task=[EEDesignedFormDriver]::StartSave($form);$deadline=[DateTime]::UtcNow.AddSeconds(12)
     while(-not $task.IsCompleted -and [DateTime]::UtcNow -lt $deadline){[Windows.Forms.Application]::DoEvents();Start-Sleep -Milliseconds 10}
@@ -34,11 +38,14 @@ function Save-Form {
     return $task.GetAwaiter().GetResult()
 }
 $failed=0
-foreach($name in @('Binding','Input','ExportDraft','ExportIndependentDraft','ExportDependentDraft','ExportReadOnly','ExportCancelledPlan','ReasonSave','MarkerConfirm','MarkerSave','Conflict','IdenticalReload','Undo','Conversion','Whole','Closing','Rollback')) {
+foreach($name in @('Binding','Input','PrintCut','ReprintCut','PrintWhole','ExportDraft','ExportIndependentDraft','ExportDependentDraft','ExportReadOnly','ExportCancelledPlan','ReasonSave','MarkerConfirm','MarkerSave','Conflict','IdenticalReload','Undo','Conversion','Whole','Closing','Rollback')) {
     if($Case -ne 'All' -and $Case -ne $name){continue}
     $path=$null;$form=$null;$empty=$null
     try {
         $path=New-ExecutionEditFixture;$null=Add-EETestCut $path
+        if($name -eq 'ReprintCut'){
+            Invoke-EESql "UPDATE LichSuCat SET FlgXuatKho=1,NguoiXacNhanXuat='editor',ThoiGianXuatKho='2026-12-12T00:00:00Z'"
+        }
         Invoke-EESql "UPDATE B3TinhNangDuLieu SET ChoPhepSua=1 WHERE Ten='EXECUTION_EDIT';"
         if($name -eq 'Input'){Invoke-EESql 'UPDATE KeHoachCatChiTiet SET ChieuDaiCanCat=140 WHERE id=60'}
         if($name -eq 'ExportReadOnly'){Invoke-EESql "UPDATE users SET is_active=0 WHERE username='editor'"}
@@ -51,7 +58,7 @@ foreach($name in @('Binding','Input','ExportDraft','ExportIndependentDraft','Exp
             $generatedReel=[long](Get-EEScalar 'SELECT TonCuonLe_ID FROM KeHoachCatNhom WHERE id=51')
             $q=New-EEObject 'ExecutionDetailQuery' @([long]1,[long]40,$null,$generatedReel)
         }
-        if($name -eq 'Whole') {
+        if($name -in @('Whole','PrintWhole')) {
             $taken=Invoke-EEB3 $path take @{raw_qr='cuontp;MB001;1000;DESIGNED-TAKE';ke_hoach_id=1;ke_hoach_hang_id=40;quy_cach_cuon_chan_id=80;operation_token='55555555-5555-4555-8555-555555555555'}
             Assert-EE $taken.ok 'Prepare whole reel in real B3'
             $q=New-EEObject 'ExecutionDetailQuery' @([long]1,[long]40,[long]80,$null)
@@ -84,7 +91,7 @@ foreach($name in @('Binding','Input','ExportDraft','ExportIndependentDraft','Exp
             Assert-EE ((Control 'lblTenSP').Text -eq 'Actual product') 'Header shows the product passed from the clicked planning row'
             $scopeHeader=(Control 'lblThongTinSP').Text
             Assert-EE ($scopeHeader.Contains('LE-001') -and $scopeHeader.Contains('650') -and $scopeHeader.Contains('1/2')) 'Header identifies the selected partial reel, current stock and scoped execution progress'
-            Assert-EE ($grid.Rows.Count -eq 2 -and $grid.Columns.Count -eq 7 -and $grid.Columns['colXuatKho'].ReadOnly) 'TK03: both execution rows and the read-only export status column are shown'
+            Assert-EE ($grid.Rows.Count -eq 2 -and $grid.Columns.Count -eq 8 -and $grid.Columns['colXuatKho'].ReadOnly) 'Both execution rows, read-only export status and print actions are shown'
             foreach($key in $captions.Keys){Assert-EE ((Control $key).Text -eq $captions[$key]) ('Static label unchanged: '+$key)}
             Assert-EE ($person.SelectedValue -eq 'worker') 'Selected executed row binds performer'
             Assert-EE (-not (Control 'dtNgayThucHien').Enabled) 'Stored date and time cannot be edited'
@@ -109,6 +116,55 @@ foreach($name in @('Binding','Input','ExportDraft','ExportIndependentDraft','Exp
             $length.Text='140';Assert-EE ((Control 'tbxSoDau_Sua').Text -eq '0' -and $end.Text -eq '660') 'Cut length changes only the end from the pre-cut range'
             $grid.CurrentCell=$grid.Rows[1].Cells[0];$grid.CurrentCell=$grid.Rows[0].Cells[0]
             Assert-EE ($end.Text -eq '660' -and $length.Text -eq '140') 'Cut draft survives selecting another segment'
+        }
+        elseif($name -in @('PrintCut','ReprintCut','PrintWhole')) {
+            $script:PrintedLabels=New-Object 'System.Collections.Generic.List[DG_TonKhoBTP_v02.Models.PrinterModel]'
+            $printer=[Action[DG_TonKhoBTP_v02.Models.PrinterModel]]{param($label) $script:PrintedLabels.Add($label)}
+            $type.GetProperty('PrintExecutionLabel',$flags).SetValue($form,$printer)
+            $before=(Get-FileHash -LiteralPath $path).Hash
+            $grid.CurrentCell=$grid.Rows[1].Cells[0]
+            Assert-EE ($grid.Rows[1].Cells['colInTem'] -is [Windows.Forms.DataGridViewTextBoxCell]) 'Pending row has no print button'
+            Click-PrintCell $grid 1
+            Assert-EE ($script:PrintedLabels.Count -eq 0) 'Pending row does not print'
+            if($name -eq 'PrintCut'){
+                $grid.CurrentCell=$grid.Rows[0].Cells[0]
+                $length.Text='140'
+                $grid.CurrentCell=$grid.Rows[1].Cells[0]
+                Click-PrintCell $grid 0
+                Assert-EE ($script:PrintedLabels.Count -eq 1 -and $script:PrintedLabels[0].ChieuDai -eq '150' -and $script:PrintedLabels[0].MaBin -match '^xuat;v1;le;\d+;CV6;150;800;650;70;KH-TEST$') 'Clicked CUT prints the saved length and marks once, even with another row selected'
+                $grid.CurrentCell=$grid.Rows[0].Cells[0]
+                Assert-EE ($length.Text -eq '140') 'Printing never saves or clears the B3 draft'
+            }
+            elseif($name -eq 'ReprintCut'){
+                $script:ReprintReason='   '
+                $script:ReprintChange=$false
+                $reasonPrompt=[Func[string,string]]{
+                    param($caption)
+                    if($script:ReprintChange){Invoke-EESql 'UPDATE LichSuCat SET FlgXuatKho=0,NguoiXacNhanXuat=NULL,ThoiGianXuatKho=NULL,GhiChuXuatKho=NULL'}
+                    return $script:ReprintReason
+                }
+                $type.GetProperty('ReprintReasonPrompt',$flags).SetValue($form,$reasonPrompt)
+                Click-PrintCell $grid 0
+                Assert-EE ($script:PrintedLabels.Count -eq 0) 'Blank reprint reason does not print'
+                $script:ReprintReason='Replace damaged label'
+                Click-PrintCell $grid 0
+                Assert-EE ($script:PrintedLabels.Count -eq 1) 'A valid reason authorizes one reprint'
+                Assert-EE ((Get-FileHash -LiteralPath $path).Hash -eq $before) 'QR and reprint reason never write business data'
+                $script:ReprintChange=$true
+                Click-PrintCell $grid 0
+                Assert-EE ($script:PrintedLabels.Count -eq 1) 'B4 change during reprint confirmation blocks dispatch'
+            }
+            else {
+                Click-PrintCell $grid 0
+                Assert-EE ($script:PrintedLabels.Count -eq 1 -and $script:PrintedLabels[0].MaBin -ceq 'cuontp;MB001;1000;DESIGNED-TAKE') 'TAKE prints the original QR once'
+                Assert-EE ((Get-FileHash -LiteralPath $path).Hash -eq $before) 'Reading the TAKE label is read-only'
+                Invoke-EESql 'DELETE FROM B3QrSuDung WHERE LichSuLayCuon_ID IS NOT NULL'
+                Click-PrintCell $grid 0
+                Assert-EE ($script:PrintedLabels.Count -eq 1 -and $errorLabel.Text.Length -gt 0) 'A TAKE without its physical QR reports the error without printing'
+            }
+            if($name -eq 'PrintCut'){
+                Assert-EE ((Get-FileHash -LiteralPath $path).Hash -eq $before) 'Reading CUT label is read-only'
+            }
         }
         elseif($name -eq 'ExportDraft') {
             $combo=Control 'cbxTrangThaiXuatKho'

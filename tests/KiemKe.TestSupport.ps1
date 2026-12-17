@@ -50,6 +50,32 @@ function New-KiemKeFixture {
 
 function Close-KiemKeFixture([string]$Path) { Close-ExecutionEditFixture $Path }
 
+# Cot/bang ma B1 (NhapKho, CapNhatNhapKho, XoaMotDong, TaoTonDau, tim kiem) va DB_SanXuat can, khong co trong base-schema.
+function Add-KiemKeB1Schema {
+    Invoke-EESql @'
+ALTER TABLE DanhSachMaSP ADD COLUMN Ten_KhongDau TEXT;
+ALTER TABLE TTThanhPham ADD COLUMN ChieuDaiSau REAL DEFAULT 0;
+ALTER TABLE TTThanhPham ADD COLUMN ChieuDaiTruoc REAL;
+ALTER TABLE TTThanhPham ADD COLUMN KhoiLuongSau REAL;
+ALTER TABLE TTThanhPham ADD COLUMN KhoiLuongTruoc REAL;
+ALTER TABLE TTThanhPham ADD COLUMN DateInsert TEXT;
+ALTER TABLE TTThanhPham ADD COLUMN GhiChu TEXT;
+ALTER TABLE TTThanhPham ADD COLUMN CongDoan TEXT;
+ALTER TABLE TTThanhPham ADD COLUMN QC TEXT;
+ALTER TABLE TTNhapKhoTP ADD COLUMN SoBB INTEGER;
+ALTER TABLE TTCuonDay ADD COLUMN GhiChu TEXT;
+CREATE TABLE TTLo(id INTEGER PRIMARY KEY, KichThuoc TEXT NOT NULL, Active INTEGER NOT NULL);
+ALTER TABLE TTCuonDay ADD COLUMN TTLo_ID INTEGER REFERENCES TTLo(id);
+ALTER TABLE TTCuonDay ADD COLUMN TTCuonDay_CD_ID INTEGER;
+ALTER TABLE TTCuonDay ADD COLUMN LoaiDon TEXT;
+ALTER TABLE TTCuonDay ADD COLUMN KhachHang TEXT;
+ALTER TABLE TTCuonDay ADD COLUMN TenDuAn TEXT;
+CREATE TABLE CaiDatCDBoc(id INTEGER PRIMARY KEY, TTThanhPham_ID INTEGER);
+CREATE TABLE CD_BocVo(id INTEGER PRIMARY KEY, CaiDatCDBoc_ID INTEGER);
+CREATE TABLE TTCuonDay_CD(id INTEGER PRIMARY KEY, CongDoan_ID INTEGER, SoCuon INTEGER, TongChieuDai INTEGER, SoDau INTEGER, SoCuoi INTEGER, GhiChu TEXT, TTLo_ID INTEGER);
+'@
+}
+
 function Get-KKTpId([string]$MaBin) {
     return Invoke-KKScalar 'SELECT id FROM TTThanhPham WHERE MaBin=@m' @{ '@m' = $MaBin }
 }

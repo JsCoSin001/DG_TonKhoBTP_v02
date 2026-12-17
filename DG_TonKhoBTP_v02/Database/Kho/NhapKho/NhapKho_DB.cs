@@ -853,54 +853,14 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                 danhSachMaSpId = Convert.ToInt64(value);
             }
 
-            int tongCuonChanNhap;
-            using (var cmd = new SQLiteCommand(@"
-                SELECT COALESCE(SUM(IFNULL(td.SoCuon,0)),0)
-                FROM TTCuonDay td
-                INNER JOIN TTNhapKhoTP nk ON nk.id = td.ThongTinNhapKho_ID
-                INNER JOIN TTThanhPham tp ON tp.id = nk.TTThanhPham_ID
-                WHERE tp.DanhSachSP_ID = @DanhSachMaSP_ID
-                  AND td.SoDau IS NULL
-                  AND td.SoCuoi IS NULL;", conn, tran))
-            {
-                cmd.Parameters.AddWithValue("@DanhSachMaSP_ID", danhSachMaSpId);
-                tongCuonChanNhap = Convert.ToInt32(cmd.ExecuteScalar());
-            }
-
-            int daLayNguyen = 0;
-            if (TableExists(conn, tran, "LichSuLayCuon"))
-            {
-                using var cmd = new SQLiteCommand(@"
-                    SELECT COALESCE(SUM(IFNULL(ls.SoLuong,0)),0)
-                    FROM LichSuLayCuon ls
-                    INNER JOIN TTCuonDay td ON td.id = ls.TTCuonDay_ID
-                    INNER JOIN TTNhapKhoTP nk ON nk.id = td.ThongTinNhapKho_ID
-                    INNER JOIN TTThanhPham tp ON tp.id = nk.TTThanhPham_ID
-                    WHERE tp.DanhSachSP_ID = @DanhSachMaSP_ID
-                      AND td.SoDau IS NULL
-                      AND td.SoCuoi IS NULL;", conn, tran);
-                cmd.Parameters.AddWithValue("@DanhSachMaSP_ID", danhSachMaSpId);
-                daLayNguyen = Convert.ToInt32(cmd.ExecuteScalar());
-            }
-
-            int daChuyenThanhLe = 0;
-            if (TableExists(conn, tran, "TonCuonLe"))
-            {
-                using var cmd = new SQLiteCommand(@"
-                    SELECT COUNT(*)
-                    FROM TonCuonLe tl
-                    INNER JOIN TTCuonDay td ON td.id = tl.TTCuonDay_ID
-                    INNER JOIN TTNhapKhoTP nk ON nk.id = td.ThongTinNhapKho_ID
-                    INNER JOIN TTThanhPham tp ON tp.id = nk.TTThanhPham_ID
-                    WHERE tp.DanhSachSP_ID = @DanhSachMaSP_ID
-                      AND td.SoDau IS NULL
-                      AND td.SoCuoi IS NULL;", conn, tran);
-                cmd.Parameters.AddWithValue("@DanhSachMaSP_ID", danhSachMaSpId);
-                daChuyenThanhLe = Convert.ToInt32(cmd.ExecuteScalar());
-            }
-
-            int tonThucTe = tongCuonChanNhap - daLayNguyen - daChuyenThanhLe;
-            if (tonThucTe < 0) tonThucTe = 0;
+            // Tồn thực tế theo quy tắc tồn có dấu dùng chung (spec kiểm kê 2026-12-17 mục 6.2): tổng các nhóm
+            // Lot + quy cách của sản phẩm, phiếu KIEM_KE âm làm giảm tồn, không kẹp 0. Nhóm mâu thuẫn chuyển lẻ
+            // không công bố số nên không được cộng vào tồn.
+            var poolTheoSanPham = DG_TonKhoBTP_v02.Database.Kho.TonKho.TonKhoCoDau.TinhPoolTheoSanPham(
+                DG_TonKhoBTP_v02.Database.Kho.TonKho.TonKhoCoDau.DocNhomTonChan(conn, tran, danhSachMaSpId));
+            long tonThucTe = poolTheoSanPham.TryGetValue(danhSachMaSpId, out var poolSanPham)
+                ? poolSanPham.ThucTe
+                : 0L;
 
             string lichSuLaySubquery = TableExists(conn, tran, "LichSuLayCuon")
                 ? "COALESCE((SELECT SUM(IFNULL(ls.SoLuong,0)) FROM LichSuLayCuon ls WHERE ls.KeHoachHang_ID = kh.id),0)"
@@ -961,7 +921,8 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
             }
 
             int datTruoc = datTruocLayNguyen + datTruocDeCat;
-            if (tonThucTe < datTruoc)
+            // Không có giữ chỗ thì tồn âm (do kiểm kê) không chặn thay đổi; có giữ chỗ thì tồn có dấu phải đủ.
+            if (datTruoc > 0 && tonThucTe < datTruoc)
             {
                 throw new InvalidOperationException(
                     $"Không thể cập nhật do đã có kế hoạch cắt/xuất.");
@@ -2004,6 +1965,18 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
             return TimKiemNhapKhoHeader(whereSql, parameters);
         }
 
+        // Loại phiếu và liên kết đợt/dòng kiểm kê (spec kiểm kê 2026-12-17 mục 6.3.2). soMet / ct_SoCuon giữ dấu:
+        // phiếu KIEM_KE âm là điều chỉnh hợp lệ, hiển thị là "Kiểm kê", không phải lỗi nhập sản xuất.
+        private const string CotLoaiPhieuSql = @"
+                    nk.LoaiNhapKho AS loaiNhapKho,
+                    CASE nk.LoaiNhapKho
+                        WHEN 'KIEM_KE' THEN 'Kiểm kê'
+                        WHEN 'TON_DAU' THEN 'Tồn đầu'
+                        ELSE 'Sản xuất'
+                    END AS loaiPhieu,
+                    nk.KiemKeKho_ID AS kiemKeKho_ID,
+                    nk.KiemKeKhoChiTiet_ID AS kiemKeKhoChiTiet_ID";
+
         private static DataTable TimKiemNhapKhoHeader(
             string whereSql,
             IDictionary<string, object> parameters)
@@ -2022,7 +1995,7 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                     nk.TenSP AS tenSP,
                     IFNULL(tp.MaBin, '') AS maBin2,
                     nk.TongChieuDai AS soMet,
-                    nk.GhiChu AS ghiChu
+                    nk.GhiChu AS ghiChu,{CotLoaiPhieuSql}
                 FROM TTNhapKhoTP nk
                 LEFT JOIN TTThanhPham tp ON tp.id = nk.TTThanhPham_ID
                 WHERE {whereSql}
@@ -2065,6 +2038,10 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
             dt.Columns.Add("maBin2", typeof(string));
             dt.Columns.Add("soMet", typeof(double));
             dt.Columns.Add("ghiChu", typeof(string));
+            dt.Columns.Add("loaiNhapKho", typeof(string));
+            dt.Columns.Add("loaiPhieu", typeof(string));
+            dt.Columns.Add("kiemKeKho_ID", typeof(long));
+            dt.Columns.Add("kiemKeKhoChiTiet_ID", typeof(long));
             return dt;
         }
 
@@ -2111,7 +2088,7 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                         nk.GhiChu AS ghiChu,
                         bs.TenChiTiet AS tenChiTiet,
                         bs.TieuChuan AS tieuChuan,
-                        CAST(IFNULL(bs.T, 0) AS REAL) AS heSoT
+                        CAST(IFNULL(bs.T, 0) AS REAL) AS heSoT," + CotLoaiPhieuSql + @"
                     FROM TTNhapKhoTP nk
                     LEFT JOIN TTThanhPham tp ON tp.id = nk.TTThanhPham_ID AND tp.Temp = 0
                     LEFT JOIN TTBoSung bs ON bs.DanhSachMaSP_ID = tp.DanhSachSP_ID
@@ -2219,7 +2196,7 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                     nk.TenSP AS tenSP,
                     IFNULL(tp.MaBin, '') AS maBin2,
                     nk.TongChieuDai AS soMet,
-                    nk.GhiChu AS ghiChu,
+                    nk.GhiChu AS ghiChu,{CotLoaiPhieuSql},
                     cd.LoaiDon AS loaiDon,
                     cd.KhachHang AS khachHang,
                     CASE WHEN cd.TTLo_ID IS NULL THEN 'Cuộn' ELSE 'Lô' END AS loai,

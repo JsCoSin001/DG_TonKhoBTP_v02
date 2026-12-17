@@ -263,6 +263,43 @@ Invoke-Case 'Xoa_TTThanhPham_cha_khong_mat_phieu_kiem_ke' {
     Assert-Equal (Invoke-KKScalar 'SELECT COUNT(*) FROM TTCuonDay WHERE ThongTinNhapKho_ID IN (@a,@b)' @{ '@a' = $td2; '@b' = $k2 }) 2 'Chi tiet hai phieu con nguyen'
 }
 
+# Dung lai TTNhapKhoTP khong khai bao FK TTThanhPham_ID -> TTThanhPham (giong DB thieu khoa ngoai); giu du lieu,
+# trigger va chi muc cua bang.
+function Remove-FkNhapKhoTP {
+    $taoBang = [string](Invoke-KKScalar 'SELECT sql FROM sqlite_master WHERE type=''table'' AND name=''TTNhapKhoTP''')
+    $moi = $taoBang -replace '(?i)REFERENCES\s+"?TTThanhPham"?\s*\(\s*id\s*\)', ''
+    if ($moi -ceq $taoBang) { throw 'ASSERT: khong tim thay FK TTNhapKhoTP -> TTThanhPham de bo' }
+    $moi = $moi -replace '(?i)^CREATE TABLE\s+"?TTNhapKhoTP"?', 'CREATE TABLE TTNhapKhoTP_KhongFk'
+    $phu = @()
+    $conn = [DG_TonKhoBTP_v02.Database.DB_Base]::OpenConnection()
+    try {
+        $cmd = $conn.CreateCommand()
+        $cmd.CommandText = 'SELECT sql FROM sqlite_master WHERE tbl_name=''TTNhapKhoTP'' AND type IN (''index'',''trigger'') AND sql IS NOT NULL'
+        $rd = $cmd.ExecuteReader(); while ($rd.Read()) { $phu += [string]$rd[0] }; $rd.Dispose(); $cmd.Dispose()
+    } finally { $conn.Dispose() }
+    $sql = "PRAGMA foreign_keys=OFF;`r`n$moi;`r`nINSERT INTO TTNhapKhoTP_KhongFk SELECT * FROM TTNhapKhoTP;`r`nDROP TABLE TTNhapKhoTP;`r`nALTER TABLE TTNhapKhoTP_KhongFk RENAME TO TTNhapKhoTP;`r`n" + (($phu | ForEach-Object { "$_;" }) -join "`r`n")
+    Invoke-EESql $sql
+    Assert-Equal (Invoke-KKScalar 'SELECT COUNT(*) FROM pragma_foreign_key_list(''TTNhapKhoTP'') WHERE "table"=''TTThanhPham''') 0 'TTNhapKhoTP khong con FK toi TTThanhPham'
+    Assert-Equal (Invoke-KKScalar 'SELECT COUNT(*) FROM sqlite_master WHERE tbl_name=''TTNhapKhoTP'' AND type IN (''index'',''trigger'')') $phu.Count 'Giu trigger/chi muc cua TTNhapKhoTP'
+}
+
+Invoke-Case 'Xoa_ton_dau_khong_bo_mo_coi_phieu_kiem_ke_khi_thieu_FK' {
+    Remove-FkNhapKhoTP
+    # KIEM_KE khac quy cach (khong bi khoa kiem ke) tren chinh TTThanhPham ton dau; DB khong co FK de chan xoa cha.
+    $td = [long]$script:NK::TaoTonDau('TD-Y3/0-01-00', [long]$script:Sp, (New-Cuon 4 100), 'qa')
+    $tp = [long](Get-KKTpId 'TD-Y3/0-01-00')
+    $k = Add-PhieuKiemKe -TtThanhPhamId $tp -QuyCach 200 -SoCuon 1
+    $null = Assert-BiChan { $script:NK::XoaMotDong($td) } 'XoaMotDong(ton dau) khi TTThanhPham con phieu KIEM_KE (khong FK)' $script:CumDieuChinh
+    Assert-Equal (Invoke-KKScalar 'SELECT COUNT(*) FROM TTNhapKhoTP WHERE id IN (@a,@b)' @{ '@a' = $td; '@b' = $k }) 2 'Ca hai phieu con nguyen (khong FK)'
+    Assert-Equal (Invoke-KKScalar 'SELECT COUNT(*) FROM TTThanhPham WHERE id=@id' @{ '@id' = $tp }) 1 'TTThanhPham cha con nguyen (khong FK)'
+    Assert-Equal (Invoke-KKScalar 'SELECT COUNT(*) FROM TTCuonDay WHERE ThongTinNhapKho_ID IN (@a,@b)' @{ '@a' = $td; '@b' = $k }) 2 'Chi tiet hai phieu con nguyen (khong FK)'
+    # LOT ton dau khong co phieu nao khac van xoa duoc (nguon bi huy cung phieu).
+    $td2 = [long]$script:NK::TaoTonDau('TD-Y4/0-01-00', [long]$script:Sp, (New-Cuon 2 100), 'qa')
+    $tp2 = [long](Get-KKTpId 'TD-Y4/0-01-00')
+    $script:NK::XoaMotDong($td2)
+    Assert-Equal (Invoke-KKScalar 'SELECT COUNT(*) FROM TTThanhPham WHERE id=@id' @{ '@id' = $tp2 }) 0 'LOT ton dau khong con phieu khac: xoa ca nguon'
+}
+
 Invoke-Case 'Kiem_tra_sau_thay_doi_dung_ton_co_dau' {
     # Z1/100: P1 3 cuon, K -6 (sau P1), P5 ton dau 5 cuon nhap sau K -> ton nhom 2.
     $null = Add-NhomChan -SpId $script:Sp -MaBin 'KK-Z1/0-01-00' -QuyCach 100 -SoCuon 3

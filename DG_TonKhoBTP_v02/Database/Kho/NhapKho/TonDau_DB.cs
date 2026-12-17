@@ -364,6 +364,12 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
 
         private static void XoaNguonTonDauChuaDung(SQLiteConnection conn, SQLiteTransaction tran, long ttThanhPhamId)
         {
+            // LOT còn phiếu nhập khác (ví dụ phiếu KIEM_KE khác quy cách) thì không xóa nguồn: kiểm tra trực tiếp,
+            // không dựa vào việc database có khai báo khóa ngoại TTNhapKhoTP → TTThanhPham hay không.
+            if (GiaTriTonDau(conn, tran, "SELECT 1 FROM TTNhapKhoTP WHERE TTThanhPham_ID=@Id LIMIT 1", P("@Id", ttThanhPhamId)) != null)
+                throw new InvalidOperationException("Không thể xóa nguồn tồn đầu vì LOT còn phiếu nhập khác (phiếu điều chỉnh kiểm kê). "
+                    + "Muốn thay đổi tồn, hãy lập phiếu điều chỉnh mới.");
+
             // Đã gỡ phiếu và chi tiết. Kiểm tra cả khóa ngoại và liên kết mà sản xuất tra theo cột dữ liệu.
             var refs = BangTonDau(conn, tran, @"
                 SELECT m.name AS Bang, f.""from"" AS Cot, COALESCE(NULLIF(f.""to"",''),'id') AS CotNguon

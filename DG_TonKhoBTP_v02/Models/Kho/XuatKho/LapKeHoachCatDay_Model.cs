@@ -63,6 +63,8 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
         public bool DaThucHien { get; set; }
         public bool DaXuat { get; set; }
         public bool LienKetHopLe { get; set; } = true;
+        /// <summary>Lịch sử cắt (LichSuCat) của đoạn đã thực hiện; null khi chưa cắt. Dùng tra kết quả kiểm kê hiệu lực.</summary>
+        public long? LichSuCat_ID { get; set; }
 
         public LapKeHoachCatDay_ChiTietCat Clone()
         {
@@ -71,7 +73,8 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
                 Id = Id,
                 KeHoachCatNhom_ID = KeHoachCatNhom_ID,
                 ChieuDai = ChieuDai,
-                DaThucHien = DaThucHien, DaXuat = DaXuat, LienKetHopLe = LienKetHopLe
+                DaThucHien = DaThucHien, DaXuat = DaXuat, LienKetHopLe = LienKetHopLe,
+                LichSuCat_ID = LichSuCat_ID
             };
         }
     }
@@ -174,8 +177,14 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
         public int SoKienYeuCau { get; set; }
         public int SoKienDaThucHien { get; set; }
         public int SoKienDaXuat { get; set; }
+        /// <summary>
+        /// Kiện đã thực hiện, chưa xuất kho nhưng kết quả kiểm kê hiệu lực = 0 (spec kiểm kê 6.4 mục 7).
+        /// Không tính vào phần "Chờ"; chưa có kết quả kiểm kê thì 0 (hành vi cũ).
+        /// </summary>
+        public int SoKienThieu { get; set; }
         public string TienDoHienThi => !DaTonTaiTrongDB ? "" :
-            $"B3 {SoKienDaThucHien}/{SoKienYeuCau} · B4 {SoKienDaXuat}/{SoKienYeuCau} · Chờ {Math.Max(0, SoKienDaThucHien-SoKienDaXuat)}";
+            $"B3 {SoKienDaThucHien}/{SoKienYeuCau} · B4 {SoKienDaXuat}/{SoKienYeuCau} · Chờ {Math.Max(0, SoKienDaThucHien-SoKienDaXuat-SoKienThieu)}"
+            + (SoKienThieu > 0 ? $" · Thiếu {SoKienThieu}" : "");
 
         /// <summary>
         /// Chỉ chứa phần chưa thực hiện có thể sửa trực tiếp ở cell Chiều dài cắt.

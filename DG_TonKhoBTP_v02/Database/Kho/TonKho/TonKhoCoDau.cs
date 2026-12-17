@@ -5,6 +5,22 @@ using System.Globalization;
 
 namespace DG_TonKhoBTP_v02.Database.Kho.TonKho
 {
+    /// <summary>Loại lịch sử của một kiện hàng chờ xuất: lấy nguyên (LichSuLayCuon) hoặc đoạn cắt (LichSuCat).</summary>
+    internal enum LoaiLichSuXuat
+    {
+        LichSuLayCuon,
+        LichSuCat
+    }
+
+    /// <summary>Kết quả kiểm kê hiệu lực của một kiện chờ xuất (mét).</summary>
+    internal sealed class KetQuaKiemKeHieuLuc
+    {
+        /// <summary>Số mét hiệu lực: 0 khi LOI_TON_0 / MAC_DINH_0; ngược lại số thực tế đã lưu.</summary>
+        public decimal GiaTri { get; set; }
+        /// <summary>Kiện thiếu: tồn hiệu lực = 0 (spec kiểm kê 6.4 mục 7), gồm LOI_TON_0 và MAC_DINH_0.</summary>
+        public bool LaThieu { get; set; }
+    }
+
     /// <summary>
     /// Quy tắc tồn có dấu dùng chung cho B1, B2, B5 (spec kiểm kê 2026-12-17 mục 6.2).
     /// Tồn chẵn theo nhóm (sản phẩm + Lot + quy cách):
@@ -216,6 +232,73 @@ ORDER BY g.SanPhamId, g.ChieuDai, g.Lot;";
             long khaDung = Math.Max(0L, thucTe - datTruoc);
             long thieu = Math.Max(0L, datTruoc - Math.Max(0L, thucTe));
             return (thucTe, datTruoc, khaDung, thieu);
+        }
+
+        // ───────────── Kết quả kiểm kê hiệu lực của hàng chờ xuất (spec kiểm kê 6.4 mục 7, 6.5 mục 4) ─────────────
+        // Hiệu lực = dòng KiemKeKhoChiTiet mới nhất theo KiemKeKho.ThoiGianDuyet của đợt DA_DUYET / DA_DUYET_CO_LOI,
+        // dòng có TrangThaiApDung DA_AP_DUNG hoặc LOI_TON_0 (bỏ CHO_DUYET). Hòa thời gian thì đợt/dòng có id lớn hơn.
+        // Giá trị (mét) = 0 nếu LOI_TON_0 hoặc TrangThaiKiemDem = 'MAC_DINH_0'; ngược lại ChieuDaiThucTe (đoạn cắt)
+        // hoặc SoLuongThucTe × ChieuDai_1cuon (kiện nguyên). Số thực tế NULL ở dòng còn lại thì không có giá trị
+        // (NULL) và người dùng rơi về lịch sử gốc. Các biểu thức dưới đây tương quan với bí danh ls (LichSuLayCuon
+        // hoặc LichSuCat) và cd (TTCuonDay của kiện nguyên); B5 nhúng thẳng vào SQL, bộ đọc C# dùng cùng biểu thức.
+        // Viết bằng chuỗi @"..." ghép hằng để tests/test_stock_sql.py chạy được đúng SQL nhúng trong BC_TonKho_DB.
+        private const string DieuKienHieuLucSql = @"kk.TrangThai IN ('DA_DUYET','DA_DUYET_CO_LOI')
+                 AND h.TrangThaiApDung IN ('DA_AP_DUNG','LOI_TON_0')
+               ORDER BY kk.ThoiGianDuyet DESC, kk.id DESC, h.id DESC LIMIT 1";
+        private const string LaThieuHieuLucSql = @"hl.TrangThaiApDung='LOI_TON_0' OR hl.TrangThaiKiemDem='MAC_DINH_0'";
+
+        /// <summary>
+        /// Số mét hiệu lực của kiện nguyên <c>ls</c> (LichSuLayCuon, nguồn <c>cd</c>); NULL khi không có kết quả hiệu lực.
+        /// </summary>
+        internal const string GiaTriHieuLucLayCuonSql = @"(SELECT CASE WHEN " + LaThieuHieuLucSql + @"
+            THEN 0 ELSE hl.SoLuongThucTe*COALESCE(cd.ChieuDai_1cuon,0) END
+            FROM KiemKeKhoChiTiet hl
+            WHERE hl.id=(SELECT h.id FROM KiemKeKhoChiTiet h JOIN KiemKeKho kk ON kk.id=h.KiemKeKho_ID
+               WHERE h.LoaiDoiTuong='CHO_XUAT_CHAN' AND h.LichSuLayCuon_ID=ls.id
+                 AND " + DieuKienHieuLucSql + @"))";
+
+        /// <summary>Số mét hiệu lực của đoạn cắt <c>ls</c> (LichSuCat); NULL khi không có kết quả hiệu lực.</summary>
+        internal const string GiaTriHieuLucCatSql = @"(SELECT CASE WHEN " + LaThieuHieuLucSql + @"
+            THEN 0 ELSE hl.ChieuDaiThucTe END
+            FROM KiemKeKhoChiTiet hl
+            WHERE hl.id=(SELECT h.id FROM KiemKeKhoChiTiet h JOIN KiemKeKho kk ON kk.id=h.KiemKeKho_ID
+               WHERE h.LoaiDoiTuong='CHO_XUAT_LE' AND h.LichSuCat_ID=ls.id
+                 AND " + DieuKienHieuLucSql + @"))";
+
+        // Chỉ xét lịch sử còn tồn tại và có ít nhất một dòng kiểm kê hàng chờ xuất trỏ tới (bảng rỗng → không dòng nào).
+        private const string KetQuaKiemKeHieuLucSql = @"
+SELECT 0, ls.id, " + GiaTriHieuLucLayCuonSql + @"
+FROM LichSuLayCuon ls
+LEFT JOIN TTCuonDay cd ON cd.id=ls.TTCuonDay_ID
+WHERE ls.id IN (SELECT LichSuLayCuon_ID FROM KiemKeKhoChiTiet WHERE LoaiDoiTuong='CHO_XUAT_CHAN' AND LichSuLayCuon_ID IS NOT NULL)
+UNION ALL
+SELECT 1, ls.id, " + GiaTriHieuLucCatSql + @"
+FROM LichSuCat ls
+WHERE ls.id IN (SELECT LichSuCat_ID FROM KiemKeKhoChiTiet WHERE LoaiDoiTuong='CHO_XUAT_LE' AND LichSuCat_ID IS NOT NULL);";
+
+        /// <summary>
+        /// Đọc kết quả kiểm kê hiệu lực của mọi kiện chờ xuất, khóa (loại lịch sử, id lịch sử). Kiện không có kết quả
+        /// hiệu lực (chưa kiểm kê, đợt chưa duyệt, dòng CHO_DUYET) không có trong từ điển: người dùng dùng lịch sử gốc.
+        /// </summary>
+        internal static IReadOnlyDictionary<(LoaiLichSuXuat Loai, long Id), KetQuaKiemKeHieuLuc> DocKetQuaKiemKeHieuLuc(
+            SQLiteConnection conn, SQLiteTransaction? tx)
+        {
+            if (conn == null) throw new ArgumentNullException(nameof(conn));
+            var ketQua = new Dictionary<(LoaiLichSuXuat Loai, long Id), KetQuaKiemKeHieuLuc>();
+            using (var cmd = new SQLiteCommand(KetQuaKiemKeHieuLucSql, conn, tx))
+            using (var rd = cmd.ExecuteReader())
+            {
+                while (rd.Read())
+                {
+                    if (rd.IsDBNull(2)) continue;
+                    var loai = Convert.ToInt32(rd[0], CultureInfo.InvariantCulture) == 0
+                        ? LoaiLichSuXuat.LichSuLayCuon : LoaiLichSuXuat.LichSuCat;
+                    decimal giaTri = Convert.ToDecimal(rd[2], CultureInfo.InvariantCulture);
+                    ketQua[(loai, Convert.ToInt64(rd[1], CultureInfo.InvariantCulture))] =
+                        new KetQuaKiemKeHieuLuc { GiaTri = giaTri, LaThieu = giaTri == 0m };
+                }
+            }
+            return ketQua;
         }
 
         /// <summary>Như <see cref="TinhKhaDung(long, long)"/> cho một pool; pool có nhóm mâu thuẫn thì khả dụng = 0.</summary>

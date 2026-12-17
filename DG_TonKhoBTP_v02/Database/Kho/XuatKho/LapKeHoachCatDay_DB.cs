@@ -717,6 +717,10 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             // excludePlanId làm cột Đặt trước chỉ phản ánh các kế hoạch khác.
             InventoryBatchSnapshot inventory = LayKhoBatch(conn, planId);
 
+            // Kết quả kiểm kê hiệu lực của hàng chờ xuất (dùng chung với B5): tách kiện thiếu khỏi phần "Chờ".
+            var ketQuaKiemKe = TonKhoCoDau.DocKetQuaKiemKeHieuLuc(conn, null);
+            Dictionary<long, int> soKienThieuLayNguyen = LaySoKienThieuLayNguyen(conn, planId, ketQuaKiemKe);
+
             foreach (var kh in hangRows)
             {
                 groupsByHang.TryGetValue(kh.Id, out List<LapKeHoachCatDay_NhomCat> groups);
@@ -766,8 +770,10 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                             .Select(x => x.ChieuDai.ToString(CultureInfo.InvariantCulture)));
                     else if (fullGroups.Count > 1)
                         row.NhomCatPopup = fullGroups.Select(x=>x.Clone()).ToList();
+                    soKienThieuLayNguyen.TryGetValue(qc.Id, out int soKienThieu);
+                    row.SoKienThieu = soKienThieu;
                     GanTrangThaiCuonChan(row);
-                    GanTienDoXuat(row);
+                    GanTienDoXuat(row, ketQuaKiemKe);
                     // Không cho chỉnh/xóa dòng chỉ còn lịch sử chuyển lẻ; sửa các đoạn
                     // chưa hoàn thành trên dòng TonCuonLe đang sở hữu nhóm đó.
                     if (qc.Quantity <= qc.Done && fullGroups.Count == 0
@@ -820,7 +826,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                     };
 
                     GanTrangThaiCuonLe(row);
-                    GanTienDoXuat(row);
+                    GanTienDoXuat(row, ketQuaKiemKe);
                     result.Rows.Add(row);
                 }
             }
@@ -2271,7 +2277,8 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                             AND tp.NhapKho=1 AND tp.Temp=0 AND lc.ChieuDaiCat>0 AND lc.SoDauCat>=0 AND lc.SoCuoiCat>=0
                             AND ABS(lc.SoDauCat-lc.SoCuoiCat)=lc.ChieuDaiCat)
                        THEN 1 WHEN NOT EXISTS(SELECT 1 FROM LichSuCat lc WHERE lc.KeHoachCatChiTiet_ID=d.id) THEN 1 ELSE 0 END AS LienKetHopLe,
-                       CASE WHEN EXISTS(SELECT 1 FROM LichSuCat lc WHERE lc.KeHoachCatChiTiet_ID=d.id AND lc.FlgXuatKho=1) THEN 1 ELSE 0 END AS DaXuat
+                       CASE WHEN EXISTS(SELECT 1 FROM LichSuCat lc WHERE lc.KeHoachCatChiTiet_ID=d.id AND lc.FlgXuatKho=1) THEN 1 ELSE 0 END AS DaXuat,
+                       (SELECT MIN(lc.id) FROM LichSuCat lc WHERE lc.KeHoachCatChiTiet_ID=d.id) AS LichSuCat_ID
                 FROM KeHoachHang kh
                 JOIN KeHoachCatNhom n ON n.KeHoachHang_ID = kh.id
                 JOIN KeHoachCatChiTiet d ON d.KeHoachCatNhom_ID = n.id
@@ -2317,7 +2324,10 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                     ChieuDai = Convert.ToInt32(reader["ChieuDaiCanCat"], CultureInfo.InvariantCulture),
                     DaThucHien = Convert.ToInt32(reader["DaThucHien"], CultureInfo.InvariantCulture) == 1,
                     DaXuat = Convert.ToInt32(reader["DaXuat"], CultureInfo.InvariantCulture) == 1 && Convert.ToInt32(reader["LienKetHopLe"], CultureInfo.InvariantCulture) == 1,
-                    LienKetHopLe = Convert.ToInt32(reader["LienKetHopLe"], CultureInfo.InvariantCulture) == 1
+                    LienKetHopLe = Convert.ToInt32(reader["LienKetHopLe"], CultureInfo.InvariantCulture) == 1,
+                    LichSuCat_ID = reader["LichSuCat_ID"] == DBNull.Value
+                        ? (long?)null
+                        : Convert.ToInt64(reader["LichSuCat_ID"], CultureInfo.InvariantCulture)
                 });
             }
 
@@ -2401,12 +2411,18 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             return map.Values.OrderBy(x => x.Id).ToList();
         }
 
-        private static void GanTienDoXuat(LapKeHoachCatDay_GridRow row)
+        // Tiến độ giữ nguyên theo lịch sử thực hiện/xuất. Kiện thiếu (spec kiểm kê 6.4 mục 7): kiện đã thực hiện hợp lệ,
+        // chưa xuất kho, có kết quả kiểm kê hiệu lực = 0. row.SoKienThieu đã mang phần lấy nguyên (LaySoKienThieuLayNguyen);
+        // ở đây cộng thêm các đoạn cắt. Chưa có kết quả kiểm kê thì không có kiện thiếu (hành vi cũ).
+        private static void GanTienDoXuat(LapKeHoachCatDay_GridRow row,
+            IReadOnlyDictionary<(LoaiLichSuXuat Loai, long Id), KetQuaKiemKeHieuLuc> ketQuaKiemKe)
         {
             var details = row.NhomCatDaLuu.SelectMany(g => g.ChiTiet).ToList();
             row.SoKienYeuCau = row.SoLuongCanLay + details.Count;
             row.SoKienDaThucHien += details.Count(d => d.DaThucHien && d.LienKetHopLe);
             row.SoKienDaXuat = row.SoLuongDaXuat + details.Count(d => d.DaXuat);
+            row.SoKienThieu += details.Count(d => d.DaThucHien && d.LienKetHopLe && !d.DaXuat && d.LichSuCat_ID.HasValue
+                && ketQuaKiemKe.TryGetValue((LoaiLichSuXuat.LichSuCat, d.LichSuCat_ID.Value), out var kq) && kq.LaThieu);
             row.TienDoHopLe = row.TienDoHopLe && row.SoLuongDaLay >= 0 && row.SoLuongDaLay <= row.SoLuongCanLay &&
                 row.SoLuongDaXuat <= row.SoLuongDaLay && details.All(d => d.LienKetHopLe);
             // Keep CanEdit/CanDelete from the B3 rules; B4 changes progress display only.
@@ -2415,6 +2431,39 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             else if (row.SoKienYeuCau > 0 && row.SoKienDaXuat == row.SoKienYeuCau && row.SoKienDaThucHien == row.SoKienYeuCau)
                 row.TrangThai = LapKeHoachCatDay_TrangThai.HoanThanh;
             else if (row.SoKienDaThucHien > 0) row.TrangThai = LapKeHoachCatDay_TrangThai.DangThucHien;
+        }
+
+        // Số kiện lấy nguyên thiếu theo dòng quy cách của kế hoạch: lịch sử lấy nguyên hợp lệ (cùng điều kiện ValidLink
+        // của truy vấn tiến độ trong LayKeHoachTheoMa), chưa xuất kho (FlgXuatKho=0), kết quả kiểm kê hiệu lực = 0.
+        // Không có kết quả kiểm kê lấy nguyên nào thì không đọc gì thêm.
+        private static Dictionary<long, int> LaySoKienThieuLayNguyen(SQLiteConnection conn, long planId,
+            IReadOnlyDictionary<(LoaiLichSuXuat Loai, long Id), KetQuaKiemKeHieuLuc> ketQuaKiemKe)
+        {
+            var result = new Dictionary<long, int>();
+            if (!ketQuaKiemKe.Keys.Any(k => k.Loai == LoaiLichSuXuat.LichSuLayCuon)) return result;
+            const string sql = @"
+                SELECT ls.QuyCachCuonChan_ID, ls.id, ls.SoLuong
+                FROM LichSuLayCuon ls JOIN KeHoachHangQuyCachCuonChan qc ON qc.id=ls.QuyCachCuonChan_ID
+                JOIN KeHoachHang h ON h.id=qc.KeHoachHang_ID AND h.KeHoach_ID=@planId
+                LEFT JOIN TTCuonDay cd ON cd.id=ls.TTCuonDay_ID
+                LEFT JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
+                LEFT JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID
+                WHERE ls.KeHoachHang_ID=h.id AND ls.SoLuong>0
+                  AND cd.ChieuDai_1cuon=qc.ChieuDai1Cuon AND cd.SoDau IS NULL AND cd.SoCuoi IS NULL
+                  AND tp.DanhSachSP_ID=h.DanhSachMaSP_ID AND tp.NhapKho=1 AND tp.Temp=0
+                  AND ls.FlgXuatKho=0;";
+            using var cmd = new SQLiteCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@planId", planId);
+            using var rd = cmd.ExecuteReader();
+            while (rd.Read())
+            {
+                long layId = Convert.ToInt64(rd[1], CultureInfo.InvariantCulture);
+                if (!ketQuaKiemKe.TryGetValue((LoaiLichSuXuat.LichSuLayCuon, layId), out var kq) || !kq.LaThieu) continue;
+                long qcId = Convert.ToInt64(rd[0], CultureInfo.InvariantCulture);
+                result.TryGetValue(qcId, out int soKien);
+                result[qcId] = soKien + Convert.ToInt32(rd[2], CultureInfo.InvariantCulture);
+            }
+            return result;
         }
 
         private static void GanTrangThaiCuonChan(LapKeHoachCatDay_GridRow row)

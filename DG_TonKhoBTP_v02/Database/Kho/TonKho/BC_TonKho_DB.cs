@@ -16,10 +16,13 @@ namespace DG_TonKhoBTP_v02.Database.Kho.TonKho
     {
         // Hai luồng báo cáo dùng chung công thức lưu kho theo đúng khóa nguồn.
         // Không join lịch sử cắt với lịch sử lấy hoặc đặt trước; không lọc B4 khi tính tồn nguồn.
-        private const string WholeWaitingMetSql = @"COALESCE((SELECT SUM(ls.SoLuong)
-            FROM LichSuLayCuon ls WHERE ls.TTCuonDay_ID=cd.id AND ls.FlgXuatKho=0),0)
-            * COALESCE(cd.ChieuDai_1cuon,0)";
-        private const string PartialWaitingMetSql = @"COALESCE((SELECT SUM(ls.ChieuDaiCat)
+        // Hàng chờ xuất (lưu kho) đọc kết quả kiểm kê hiệu lực của từng kiện (spec kiểm kê 6.5 mục 4), chưa có thì
+        // dùng lịch sử gốc. Chỉ thay số lưu kho; tồn nguồn vẫn trừ theo lịch sử gốc nên không cộng/trừ lại nguồn.
+        private const string WholeWaitingMetSql = @"COALESCE((SELECT SUM(COALESCE(" + TonKhoCoDau.GiaTriHieuLucLayCuonSql + @",
+            ls.SoLuong * COALESCE(cd.ChieuDai_1cuon,0)))
+            FROM LichSuLayCuon ls WHERE ls.TTCuonDay_ID=cd.id AND ls.FlgXuatKho=0),0)";
+        private const string PartialWaitingMetSql = @"COALESCE((SELECT SUM(COALESCE(" + TonKhoCoDau.GiaTriHieuLucCatSql + @",
+            ls.ChieuDaiCat))
             FROM LichSuCat ls WHERE ls.TonCuonLe_ID=cl.id AND ls.FlgXuatKho=0),0)";
         private const string DuplicateConversionSql = @"(SELECT COUNT(*) - COUNT(DISTINCT lc.TonCuonLe_ID)
             FROM LichSuCat lc JOIN TonCuonLe cl ON cl.id=lc.TonCuonLe_ID

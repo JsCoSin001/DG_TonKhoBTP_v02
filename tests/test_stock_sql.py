@@ -11,11 +11,16 @@ SOURCE = HERE.parent / REL
 def query(name, source=None):
     text = (source or SOURCE).read_text(encoding='utf-8-sig')
     # These constants are C# verbatim string literals and named constant fragments.
-    pattern = r'\bconst string '+re.escape(name)+r'\s*=\s*((?:@"(?:[^"]|"")*"|\w+|\s|\+)+);'
+    # A fragment named Class.Name (e.g. TonKhoCoDau.GiaTriHieuLucCatSql) is read from Class.cs in the same folder.
+    pattern = r'\bconst string '+re.escape(name)+r'\s*=\s*((?:@"(?:[^"]|"")*"|\w+(?:\.\w+)?|\s|\+)+);'
     m = re.search(pattern, text)
     if not m: raise AssertionError('missing SQL constant '+name)
-    parts = re.findall(r'@"((?:[^"]|"")*)"|(\w+)', m.group(1))
-    return ''.join(query(ref,source) if ref else literal.replace('""','"') for literal,ref in parts)
+    parts = re.findall(r'@"((?:[^"]|"")*)"|(\w+(?:\.\w+)?)', m.group(1))
+    def ref_sql(ref):
+        if '.' not in ref: return query(ref, source)
+        cls, const = ref.split('.')
+        return query(const, (source or SOURCE).parent / (cls + '.cs'))
+    return ''.join(ref_sql(ref) if ref else literal.replace('""','"') for literal,ref in parts)
 
 def fixture():
     c = sqlite3.connect(':memory:')
@@ -118,6 +123,10 @@ class StockSQL(unittest.TestCase):
     def test_missing_schema_fails_closed(self):
         c=sqlite3.connect(':memory:'); self.addCleanup(c.close)
         c.executescript((HERE/'base-schema.sql').read_text()); c.execute('ALTER TABLE DanhSachMaSP ADD COLUMN Ten_KhongDau TEXT')
+        # Kiem ke tables present (waiting-export reads KiemKeKhoChiTiet; SQLite reports a missing table before a
+        # missing column), B4 columns absent: the B4 schema gap must still surface as FlgXuatKho.
+        c.execute('CREATE TABLE IF NOT EXISTS ConfigApp(id INTEGER PRIMARY KEY, Ten TEXT UNIQUE, GiaTri TEXT)')
+        c.executescript((HERE.parent/'database'/'Migration_KiemKe_20261217.sql').read_text(encoding='utf-8-sig'))
         for name in ['WholeSql','PartialSql','sqlCuon','sqlLe']:
             with self.subTest(name=name), self.assertRaisesRegex(sqlite3.OperationalError,'FlgXuatKho'):
                 c.execute(query(name),{'productId':1}).fetchall()

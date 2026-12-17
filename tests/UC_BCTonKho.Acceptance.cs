@@ -212,7 +212,7 @@ COMMIT;");
         Test("10-07","Mismatched source link flagged","True",()=>{Sql("UPDATE TonCuonLe SET TTThanhPham_ID=102 WHERE id=301");return Rows(Detail()).Any(x=>N(x,"TonCuonLeId")==301&&Convert.ToBoolean(P(x,"LaBatThuong"))).ToString();});
         Test("10-08","Orphan partial without any import header remains discoverable","1,1",()=>{Sql("DELETE FROM TTNhapKhoTP WHERE id=14");return Rows(Detail(3,303,"")).Count+","+Suggest("QA-DIRECT").Rows.Count;});
         Test("10-09","Generated partial missing conversion history flagged","True",()=>{Sql("DELETE FROM LichSuCat WHERE id=81");return P(Reel(301),"LaBatThuong").ToString();});
-        Test("10-12","Missing conversion history must not silently inflate physical inventory","6,True,True",()=>{Sql("DELETE FROM LichSuCat WHERE id=81");var x=Reel(301);return N(Row(),"SoLuong")+","+P(x,"LaBatThuong")+","+(P(x,"ChieuDaiBanDau")==null);});
+        Test("10-12","Missing conversion history must not silently inflate physical inventory: group is reported as mâu thuẫn, no number published","0,True,True,True,True,True",()=>{Sql("DELETE FROM LichSuCat WHERE id=81");var r=Row();var x=Reel(301);return N(r,"SoLuong")+","+P(r,"LaBatThuong")+","+((string)P(r,"LyDoBatThuong")).Contains("Mâu thuẫn chuyển lẻ")+","+P(r,"KhongTinhKhaDung")+","+P(x,"LaBatThuong")+","+(P(x,"ChieuDaiBanDau")==null);});
         Test("10-13","Direct partial code differing from original Bin flagged","True",()=>{Sql("UPDATE TonCuonLe SET MaCuon='QA-WRONG' WHERE id=303");return P(Reel(),"LaBatThuong").ToString();});
         Test("10-17","Wrong-owner reel is warned consistently and contributes no stock","True,True,0,0,True",()=>{
             Sql("UPDATE TonCuonLe SET TTThanhPham_ID=104 WHERE id=301");

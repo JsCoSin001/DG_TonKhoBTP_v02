@@ -102,6 +102,8 @@ namespace DG_TonKhoBTP_v02.Models.Kho.TonKho
         public string MaBin { get; set; } = string.Empty;
         public long SoCuon { get; set; }
         public decimal SoMet { get; set; }
+        // Số cuộn đặt trước dự kiến phân bổ FIFO vào các nguồn dương của Bin.
+        public decimal DatTruocDuKien { get; set; }
     }
 
     internal sealed class BCTonKho_DatTruocKeHoach
@@ -183,20 +185,43 @@ namespace DG_TonKhoBTP_v02.Models.Kho.TonKho
         public IReadOnlyList<BCTonKho_DatTruocKeHoach> DatTruoc => _datTruoc;
         public IReadOnlyList<BCTonKho_DoanDatTruoc> DoanDatTruoc => _doanDatTruoc;
 
-        // Cộng có dấu theo mã Bin (phiếu kiểm kê âm trừ vào Bin của nó) rồi mới bỏ Bin có tổng 0,
-        // để tổng các LOT góp bằng đúng số cuộn của dòng gộp.
-        public IReadOnlyList<BCTonKho_LotGop> LotGop => _nguon
-            .Where(x => x.MaBin.Length > 0)
-            .GroupBy(x => x.MaBin, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(x =>
+        public IReadOnlyList<BCTonKho_LotGop> LotGop => TinhLotGop(0m, false).Lot
+            .OrderBy(x => x.MaBin, StringComparer.OrdinalIgnoreCase).ToList();
+
+        /// <summary>
+        /// Phép tính LOT góp duy nhất (bảng và Frm_ChiTietTonKho): cộng có dấu theo mã Bin (phiếu kiểm kê âm trừ vào
+        /// Bin của nó), bỏ Bin có tổng 0, để tổng các LOT bằng đúng số cuộn của dòng. Đặt trước (số cuộn) phân bổ FIFO
+        /// theo ngày nhập rồi id nguồn, CHỈ vào nguồn dương. Thứ tự LOT theo nguồn FIFO đầu tiên của Bin.
+        /// <paramref name="kemMaTrong"/>: giữ cả nguồn chưa có mã Bin (nhóm mã rỗng).
+        /// </summary>
+        internal (IReadOnlyList<BCTonKho_LotGop> Lot, decimal ChuaPhanBo) TinhLotGop(decimal soCuonDatTruoc, bool kemMaTrong)
+        {
+            var nguonFifo = _nguon
+                .Where(x => kemMaTrong || x.MaBin.Length > 0)
+                .OrderBy(x => x.NgayNhapKho ?? string.Empty, StringComparer.Ordinal)
+                .ThenBy(x => x.TTCuonDayId)
+                .ToList();
+            decimal choPhanBo = Math.Max(soCuonDatTruoc, 0m);
+            var theoNguon = new Dictionary<BCTonKho_NguonTon, decimal>();
+            foreach (var nguon in nguonFifo)
             {
-                long soCuon = x.Sum(nguon => nguon.SoCuonGop);
-                return new BCTonKho_LotGop
+                decimal duKien = Math.Min(choPhanBo, Math.Max(nguon.SoCuonGop, 0));
+                theoNguon[nguon] = duKien;
+                choPhanBo -= duKien;
+            }
+            var lot = nguonFifo
+                .GroupBy(x => x.MaBin ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .Select(x =>
                 {
-                    MaBin = x.Key, SoCuon = soCuon, SoMet = (decimal)soCuon * _chieuDaiMoiCuon
-                };
-            }).Where(x => x.SoCuon != 0).ToList();
+                    long soCuon = x.Sum(nguon => nguon.SoCuonGop);
+                    return new BCTonKho_LotGop
+                    {
+                        MaBin = x.Key, SoCuon = soCuon, SoMet = (decimal)soCuon * _chieuDaiMoiCuon,
+                        DatTruocDuKien = x.Sum(nguon => theoNguon[nguon])
+                    };
+                }).Where(x => x.SoCuon != 0).ToList();
+            return (lot, choPhanBo);
+        }
 
         internal void ThemLanCat(BCTonKho_LanCat lanCat) => _lichSuCat.Add(lanCat);
         internal void ThemLanLayCuon(BCTonKho_LanLayCuon lanLay) => _lichSuLayCuon.Add(lanLay);

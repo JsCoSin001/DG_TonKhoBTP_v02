@@ -81,6 +81,27 @@ function Add-Nhap49([long]$SpId, [string]$Lot = '265081') {
     foreach ($so in @(7, 20, 20, 2)) { $phieu += Add-NhomChan -SpId $SpId -MaBin "E1-$Lot/$i-01-00" -QuyCach 200 -SoCuon $so; $i++ }
     return , $phieu
 }
+# Frm_ChiTietTonKho that (constructor internal nap du lieu, khong Show) va doc cac dong LOT cua luoi dgvChiTiet
+# (dong co cot "Ke hoach" rong; dong lich su lay nguyen co ten "... / Lay nguyen" bi bo qua theo cot so 4).
+Add-Type -AssemblyName System.Windows.Forms
+function New-FormChiTiet($Dong) {
+    if ($Dong -is [System.Management.Automation.PSObject]) { $Dong = $Dong.psobject.BaseObject }
+    $t = $script:EEAssembly.GetType('DG_TonKhoBTP_v02.UI.Frm_ChiTietTonKho', $false)
+    if ($null -eq $t) { $t = @($script:EEAssembly.GetTypes() | Where-Object { $_.Name -eq 'Frm_ChiTietTonKho' })[0] }
+    $ctor = $t.GetConstructor($script:IF, $null, [type[]]@($Dong.GetType()), $null)
+    return $ctor.Invoke(@($Dong))
+}
+function Get-FormLot($Form) {
+    $grid = $Form.GetType().GetField('dgvChiTiet', $script:IF).GetValue($Form)
+    $out = @()
+    foreach ($row in $grid.Rows) {
+        if ("$($row.Cells[4].Value)" -ne '') { continue }
+        $so = [long]::Parse(("$($row.Cells[1].Value)" -replace '[^0-9\-]', ''))
+        $out += [pscustomobject]@{ Lot = "$($row.Cells[0].Value)"; SoCuon = $so; DatTruoc = "$($row.Cells[3].Value)" }
+    }
+    return $out
+}
+
 function Set-LayDaXuat([long]$Id) {
     $null = Invoke-KKScalar 'UPDATE LichSuLayCuon SET FlgXuatKho=1,NguoiXacNhanXuat=''qa'',ThoiGianXuatKho=''2026-12-16T00:00:00Z'' WHERE id=@id' @{ '@id' = $Id }
 }
@@ -108,6 +129,53 @@ Invoke-Case 'TC11_tong_chi_tiet_excel_deu_45' {
     Assert-Equal $kk.Count 1 'TC11 mot nguon kiem ke'
     Assert-Equal $kk[0].SoLuong -4 'TC11 nguon kiem ke giu dau'
     Assert-Equal @($search | Where-Object { $_.KhoaLot -cne '265081' }).Count 0 'TC11 khoa Lot cua moi nguon'
+
+    # Man hinh chi tiet that (Frm_ChiTietTonKho, tao khong hien thi): luoi LOT cua dong Excel cong lai 45,
+    # Bin co phieu kiem ke -4 hien 3 (7 - 4), khong phai 7.
+    $form = New-FormChiTiet $excel[0]
+    try {
+        $lots = @(Get-FormLot $form)
+        [long]$formSum = 0; foreach ($l in $lots) { $formSum += $l.SoCuon }
+        Assert-Equal $formSum 45 'TC11 luoi LOT Frm_ChiTietTonKho cong lai 45'
+        Assert-Equal (@($lots | Where-Object { $_.Lot -ceq 'E1-265081/1-01-00' })[0].SoCuon) 3 'TC11 luoi LOT: Bin co phieu kiem ke -4 hien 3'
+        Assert-Equal $lots.Count 4 'TC11 luoi LOT: 4 Bin'
+    } finally { $form.Dispose() }
+    # Drill-down dong tim kiem cua phieu kiem ke: luoi hien -4 (khong phai "khong co nguon dang gop ton").
+    $dongKk = Invoke-Db 'LayChiTietDongTimKiem' @($kk[0].psobject.BaseObject)
+    Assert-Equal $dongKk.ChieuDaiTonThucTe -800 'TC11 chi tiet phieu kiem ke: -800 m'
+    $form = New-FormChiTiet $dongKk
+    try {
+        $lots = @(Get-FormLot $form)
+        Assert-Equal $lots.Count 1 'TC11 chi tiet phieu kiem ke: luoi LOT khong rong'
+        Assert-Equal "$($lots[0].Lot)/$($lots[0].SoCuon)" 'E1-265081/1-01-00/-4' 'TC11 chi tiet phieu kiem ke: -4 cuon'
+    } finally { $form.Dispose() }
+}
+
+Invoke-Case 'Chi_tiet_dat_truoc_FIFO_chi_vao_nguon_duong' {
+    $null = Add-Nhap49 9109
+    $null = Add-PhieuKiemKe -TtThanhPhamId (Get-KKTpId 'E1-265081/1-01-00') -QuyCach 200 -SoCuon -4
+    # Ke hoach ACTIVE giu 9 cuon quy cach 200.
+    $kh = Get-KKNextId 'KeHoach'
+    $null = Invoke-KKScalar 'INSERT INTO KeHoach(id,MaKeHoach,NgayKeHoach,Users_id,TrangThai) VALUES(@id,''KH-B5-FIFO'',''2026-12-16'',1,''ACTIVE'')' @{ '@id' = $kh }
+    $hang = Get-KKNextId 'KeHoachHang'
+    $null = Invoke-KKScalar 'INSERT INTO KeHoachHang(id,KeHoach_ID,DanhSachMaSP_ID,SoLuongCuonCanLay) VALUES(@id,@kh,9109,0)' @{ '@id' = $hang; '@kh' = $kh }
+    $qc = Get-KKNextId 'KeHoachHangQuyCachCuonChan'
+    $null = Invoke-KKScalar 'INSERT INTO KeHoachHangQuyCachCuonChan(id,KeHoachHang_ID,ChieuDai1Cuon,SoLuongCuonCanLay) VALUES(@id,@h,200,9)' @{ '@id' = $qc; '@h' = $hang }
+    $excel = @(Get-ExcelCuon 9109 200)
+    Assert-Equal $excel[0].ChieuDaiTonDatTruoc 1800 'FIFO: dat truoc 9 x 200'
+    $kq = $excel[0].ChiTiet.GetType().GetMethod('TinhLotGop', $script:IF).Invoke($excel[0].ChiTiet, @([decimal]9, $true))
+    [decimal]$phanBo = 0; foreach ($l in $kq.Item1) { $phanBo += $l.DatTruocDuKien }
+    Assert-Equal $phanBo 9 'FIFO: phan bo du 9 cuon vao nguon duong'
+    Assert-Equal $kq.Item2 0 'FIFO: khong con phan chua phan bo'
+    # Nguon 1 (7 cuon, nhap truoc) nhan 7, nguon 2 nhan 2; phieu kiem ke -4 khong nhan.
+    Assert-Equal (@($kq.Item1 | ForEach-Object { "$($_.MaBin)=$($_.SoCuon):$($_.DatTruocDuKien)" }) -join ',') 'E1-265081/1-01-00=3:7,E1-265081/2-01-00=20:2,E1-265081/3-01-00=20:0,E1-265081/4-01-00=2:0' 'FIFO: LOT va phan bo'
+    $form = New-FormChiTiet $excel[0]
+    try {
+        $lots = @(Get-FormLot $form)
+        [long]$formSum = 0; foreach ($l in $lots) { $formSum += $l.SoCuon }
+        Assert-Equal $formSum 45 'FIFO: luoi LOT cong lai 45'
+        Assert-True ($lots[1].DatTruoc -like '*2*') "FIFO: luoi hien du kien cua Bin 2: $($lots[1].DatTruoc)"
+    } finally { $form.Dispose() }
 }
 
 Invoke-Case 'TC2_kiem_52_deu_52' {

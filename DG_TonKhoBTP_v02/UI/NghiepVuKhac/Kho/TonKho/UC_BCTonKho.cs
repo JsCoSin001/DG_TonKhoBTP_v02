@@ -619,6 +619,8 @@ namespace DG_TonKhoBTP_v02.UI
 
         private void btnTaoBC_Khach_Click(object sender, EventArgs e)
         {
+            if (KiemKeKhoGuard.ChanNeuKiemKe()) return;
+
             FrmWaiting.ShowGifAlert("Cần thêm dữ liệu để thực hiện chức năng này");
 
             return;
@@ -813,6 +815,8 @@ namespace DG_TonKhoBTP_v02.UI
 
         private async void btnXemTonKho_Click(object sender, EventArgs e)
         {
+            if (KiemKeKhoGuard.ChanNeuKiemKe()) return;
+
             btnXemTonKho.Enabled = false;
 
             try

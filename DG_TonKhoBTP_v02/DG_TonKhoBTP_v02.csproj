@@ -573,6 +573,7 @@
       <DependentUpon>GetUserInputValue_Simple.cs</DependentUpon>
     </Compile>
     <Compile Include="UI\Helper\WaitingHelper.cs" />
+    <Compile Include="UI\Helper\KiemKeKhoGuard.cs" />
     <Compile Include="UI\NghiepVuKhac\KeHoach\BanHanhKH_SX.cs">
       <SubType>UserControl</SubType>
     </Compile>

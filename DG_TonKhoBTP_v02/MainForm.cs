@@ -1713,6 +1713,7 @@ namespace DG_TonKhoBTP_v02
                 FrmWaiting.ShowGifAlert($"Bạn cần đăng nhập trước.");
                 return;
             }
+            if (KiemKeKhoGuard.ChanNeuKiemKe()) return;
 
             using (var waiting = new FrmWaiting("ĐANG KHỞI TẠO GIAO DIỆN..."))
             {

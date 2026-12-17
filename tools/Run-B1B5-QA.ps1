@@ -46,7 +46,7 @@ $envInfo | Set-Content -LiteralPath (Join-Path $report 'environment.txt') -Encod
 $python=Get-Command py.exe -ErrorAction SilentlyContinue
 $pythonArgs=@('-3')
 if(-not $python){$python=Get-Command python.exe -ErrorAction SilentlyContinue;$pythonArgs=@()}
-if($python){foreach($test in @('test_stock_sql.py','test_rc01_sql.py')){$null=Run-Logged $test $python.Source ($pythonArgs+@((Join-Path $root ('tests\'+$test))))}}
+if($python){foreach($test in @('test_stock_sql.py','test_rc01_sql.py','test_kiemke_migration.py')){$null=Run-Logged $test $python.Source ($pythonArgs+@((Join-Path $root ('tests\'+$test))))}}
 else{Record 'SQL' 'BLOCKED' $null '' 'Python not found.'}
 if(-not $MSBuildPath){
     $ms=Get-Command msbuild -ErrorAction SilentlyContinue

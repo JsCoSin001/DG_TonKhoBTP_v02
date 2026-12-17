@@ -233,6 +233,15 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                   AND tp.DanhSachSP_ID=@SpId AND cd.ChieuDai_1cuon=@ChieuDai
                   AND IFNULL(cd.SoCuon,0) > (" + SoCuonChanDaDung + @")
                 LIMIT 1", P("@DoanMa", $"-{maQr}/"), P("@SpId", sanPhamId), P("@ChieuDai", cuon.TongChieuDai)) != null;
+            // Spec kiểm kê 6.3(4): kiểm tra tồn dương theo quy tắc 6.2 — nhóm SP + Lot + quy cách phải còn tồn có dấu > 0
+            // (tính cả phiếu KIEM_KE âm); nhóm mâu thuẫn chuyển lẻ (Ton null) coi như không còn tồn. Giữ thêm điều kiện
+            // theo nguồn ở trên để chỗ nào trước đây bị chặn thì vẫn bị chặn.
+            if (coTonChan)
+            {
+                string khoaLot = DG_TonKhoBTP_v02.Database.Kho.TonKho.TonKhoCoDau.LayKhoaLot(lot.MaBin);
+                coTonChan = DG_TonKhoBTP_v02.Database.Kho.TonKho.TonKhoCoDau.DocNhomTonChan(conn, tran, sanPhamId)
+                    .Any(n => n.Lot == khoaLot && n.ChieuDai == cuon.TongChieuDai && n.Ton.HasValue && n.Ton.Value > 0);
+            }
 
             var tem = new List<NhapKhoTonDauTem>();
             var daDung = new HashSet<int>();

@@ -343,4 +343,37 @@ Invoke-Case 'Kiem_tra_quy_cach_ton_dau_dung_ton_co_dau' {
     Assert-Equal (Invoke-KKScalar 'SELECT COUNT(*) FROM TTNhapKhoTP WHERE id=@id' @{ '@id' = $p5 }) 1 'P5 con nguyen'
 }
 
+Invoke-Case 'Tem_ton_dau_theo_ton_nhom_co_dau' {
+    # Spec 6.3(4): kiem tra ton duong cua tem ton dau dung quy tac 6.2 (ton nhom SP + Lot + quy cach co dau).
+    # Y1: ton dau 3 x 200, kiem ke khong thay cuon nao (K -3 cung nhom) -> ton nhom 0 -> khong in tem nao.
+    $null = $script:NK::TaoTonDau('TD-Y1/0-01-00', [long]$script:Sp, (New-Cuon 3 200), 'qa')
+    $null = Add-PhieuKiemKe -TtThanhPhamId ([long](Get-KKTpId 'TD-Y1/0-01-00')) -QuyCach 200 -SoCuon -3
+    Assert-Equal (Get-TonNhom 'Y1' 200) 0 'Y1 ton nhom 0'
+    $lot = $script:NK::DocLotTonDau('TD-Y1/0-01-00')
+    Assert-True $lot.LaTonDau "Y1 LaTonDau (ThongBao: $($lot.ThongBao))"
+    Assert-Equal $lot.Tem.Count 3 'Y1 van liet ke 3 tem cua phieu TON_DAU'
+    Assert-Equal (@($lot.Tem | Where-Object { $_.CoTheIn }).Count) 0 'Y1 ton nhom 0: khong tem nao in duoc'
+
+    # Y2: ton dau 3, K -2 -> ton nhom 1 -> van cho in nhu cu (3 tem chua dung deu in duoc).
+    $null = $script:NK::TaoTonDau('TD-Y2/0-01-00', [long]$script:Sp, (New-Cuon 3 200), 'qa')
+    $null = Add-PhieuKiemKe -TtThanhPhamId ([long](Get-KKTpId 'TD-Y2/0-01-00')) -QuyCach 200 -SoCuon -2
+    Assert-Equal (Get-TonNhom 'Y2' 200) 1 'Y2 ton nhom 1'
+    $lot = $script:NK::DocLotTonDau('TD-Y2/0-01-00')
+    Assert-Equal $lot.Tem.Count 3 'Y2 3 tem'
+    Assert-Equal (@($lot.Tem | Where-Object { $_.CoTheIn }).Count) 3 'Y2 ton nhom 1: tem van in duoc nhu truoc'
+
+    # Y3: khong co phieu KIEM_KE -> khong doi.
+    $null = $script:NK::TaoTonDau('TD-Y3/0-01-00', [long]$script:Sp, (New-Cuon 3 200), 'qa')
+    $lot = $script:NK::DocLotTonDau('TD-Y3/0-01-00')
+    Assert-Equal $lot.Tem.Count 3 'Y3 3 tem'
+    Assert-Equal (@($lot.Tem | Where-Object { $_.CoTheIn }).Count) 3 'Y3 khong kiem ke: 3 tem in duoc'
+
+    # Y4: nhom mau thuan chuyen le (reel lien ket khong co lich su CUON_CHAN) -> khong cong bo ton -> khong in.
+    $y4 = [long]$script:NK::TaoTonDau('TD-Y4/0-01-00', [long]$script:Sp, (New-Cuon 3 200), 'qa')
+    $null = Add-ChuyenLe $y4
+    Assert-Equal (Get-TonNhom 'Y4' 200) '' 'Y4 mau thuan: Ton null'
+    $lot = $script:NK::DocLotTonDau('TD-Y4/0-01-00')
+    Assert-Equal (@($lot.Tem | Where-Object { $_.CoTheIn }).Count) 0 'Y4 mau thuan: khong tem nao in duoc'
+}
+
 Write-Output 'PASS KiemKe.B1View'

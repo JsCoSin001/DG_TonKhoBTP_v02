@@ -507,7 +507,7 @@ WHERE tp.NhapKho=1 AND tp.Temp=0
         }
 
         // Báo cáo tồn kho B1 -> kế hoạch -> B3. Đường tính MỚI, độc lập
-        // với LayChiTietTonAsync, TonKhoExcelReport_DB và các báo cáo cũ.
+        // với LayChiTietTonAsync và các báo cáo cũ.
         // Mọi phép đọc nằm trong cùng một snapshot; tuyệt đối không cập nhật DB.
         internal static List<BCTonKho_ExcelDong> LayTonKhoExcelMoi(bool kemChiTiet = false)
             => LayTonKhoExcelTheoLoc(kemChiTiet, false);

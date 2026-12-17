@@ -192,7 +192,6 @@
     <Compile Include="Database\DB_KiemKe.cs" />
     <Compile Include="Database\DB_SanXuat.cs" />
     <Compile Include="Database\DB_XuatNhapKho.cs" />
-    <Compile Include="Database\Kho\TonKho\TonKhoExcelReport_DB.cs" />
     <Compile Include="Database\Kho\TonKho\BC_TonKho_DB.cs" />
     <Compile Include="Database\Kho\TonKho\TonKhoCoDau.cs" />
     <Compile Include="Database\Kho\XuatKho\CatDay_DB.cs" />

@@ -1098,12 +1098,12 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                 WHERE id = @id AND Temp = 0
                 LIMIT 1;";
 
-            // Mỗi lần bấm btnNhapKho luôn tạo một TTNhapKhoTP mới.
+            // Mỗi lần bấm btnNhapKho luôn tạo một TTNhapKhoTP mới (phiếu nhập sản xuất: LoaiNhapKho = SAN_XUAT).
             const string sqlInsertHeader = @"
                 INSERT INTO TTNhapKhoTP
-                    (NgayNhapKho, SoBB, TTThanhPham_ID, TenSP, TongChieuDai, GhiChu, NguoiLam)
+                    (NgayNhapKho, SoBB, TTThanhPham_ID, TenSP, TongChieuDai, GhiChu, NguoiLam, LoaiNhapKho)
                 VALUES
-                    (@NgayNhapKho, @SoBB, @TTThanhPham_ID, @TenSP, @TongChieuDai, @GhiChu, @NguoiLam);
+                    (@NgayNhapKho, @SoBB, @TTThanhPham_ID, @TenSP, @TongChieuDai, @GhiChu, @NguoiLam, 'SAN_XUAT');
                 SELECT last_insert_rowid();";
 
             const string sqlGetSource = @"
@@ -1444,6 +1444,11 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                 }
                 if (ttThanhPhamIdCu > 0 && ttThanhPhamIdCu != ttThanhPhamIdThucTe)
                     throw new InvalidOperationException("Phiếu nhập đã thay đổi. Hãy tải lại danh sách và chọn lại phiếu.");
+
+                // Phiếu kiểm kê hoặc phiếu thường nhập trước phiếu kiểm kê mới nhất của nhóm: khóa mọi sửa (kể cả ghi chú).
+                string? lyDoKhoa = LyDoKhoaKiemKe(conn, tran, idNhapKho);
+                if (lyDoKhoa != null)
+                    throw new InvalidOperationException(lyDoKhoa);
 
                 bool laTonDau = LaPhieuTonDau(conn, tran, idNhapKho, out bool coQrTonDauDaDung);
                 if (capNhatTTCuonDay && laTonDau && dsCuon.Count != 1)
@@ -2291,6 +2296,11 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                 if (ttThanhPhamIdCu > 0 && ttThanhPhamIdCu != ttThanhPhamId)
                     throw new InvalidOperationException("Phiếu nhập đã thay đổi. Hãy tải lại danh sách và chọn lại phiếu.");
 
+                // Phiếu kiểm kê hoặc phiếu thường nhập trước phiếu kiểm kê mới nhất của nhóm: không được xóa.
+                string? lyDoKhoa = LyDoKhoaKiemKe(conn, tran, idNhapKho);
+                if (lyDoKhoa != null)
+                    throw new InvalidOperationException(lyDoKhoa);
+
                 bool laTonDau = LaPhieuTonDau(conn, tran, idNhapKho, out bool coQrTonDauDaDung);
                 Dictionary<long, TTCuonDayEditState> dsTTCuonDay =
                     LayTrangThaiTTCuonDayDeSua(conn, tran, idNhapKho);
@@ -2380,6 +2390,132 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                 tran.Rollback();
                 throw;
             }
+        }
+
+        // ════════════════════════════════════════════════════════════════════════
+        // KHÓA THEO KIỂM KÊ (spec kiểm kê 2026-12-17 mục 6.3, §9 mục 9)
+        // ════════════════════════════════════════════════════════════════════════
+
+        // Nhóm của từng dòng TTCuonDay: sản phẩm + khóa Lot (quy tắc chung TonKhoCoDau) + quy cách.
+        private const string NhomDongNhapKhoSql = @"
+            SELECT nk.id AS PhieuId,
+                   tp.DanhSachSP_ID AS SanPhamId,
+                   " + DG_TonKhoBTP_v02.Database.Kho.TonKho.TonKhoCoDau.KhoaLotSql + @" AS Lot,
+                   COALESCE(cd.ChieuDai_1cuon, 0) AS QuyCach
+            FROM TTNhapKhoTP nk
+            JOIN TTThanhPham tp ON tp.id = nk.TTThanhPham_ID
+            JOIN TTCuonDay cd ON cd.ThongTinNhapKho_ID = nk.id";
+
+        // Phiếu KIEM_KE mới nhất (id lớn nhất, lớn hơn phiếu đang xét) cùng nhóm với bất kỳ dòng nào của phiếu đang xét.
+        private const string PhieuKiemKeSauCungNhomSql = @"
+            SELECT k.PhieuId, k.Lot, k.QuyCach
+            FROM (" + NhomDongNhapKhoSql + @" WHERE nk.id = @Id) p
+            JOIN (" + NhomDongNhapKhoSql + @" WHERE nk.LoaiNhapKho = 'KIEM_KE' AND nk.id > @Id) k
+              ON k.SanPhamId = p.SanPhamId AND k.Lot = p.Lot AND k.QuyCach = p.QuyCach
+            ORDER BY k.PhieuId DESC
+            LIMIT 1;";
+
+        /// <summary>
+        /// Lý do phiếu nhập kho bị khóa sửa/xóa do kiểm kê; <c>null</c> nếu phiếu tự do (hoặc không tồn tại).
+        /// Khóa khi (a) phiếu là KIEM_KE (chỉnh bằng phiếu điều chỉnh mới), hoặc (b) phiếu thường mà nhóm
+        /// (sản phẩm + Lot + quy cách của bất kỳ dòng TTCuonDay nào của phiếu) có phiếu KIEM_KE với id lớn hơn.
+        /// Phiếu thường nhập sau phiếu KIEM_KE mới nhất của nhóm không bị ảnh hưởng.
+        /// </summary>
+        internal static string? LyDoKhoaKiemKe(SQLiteConnection conn, SQLiteTransaction? tran, long idNhapKho)
+        {
+            if (conn == null) throw new ArgumentNullException(nameof(conn));
+
+            string? loai;
+            using (var cmd = new SQLiteCommand("SELECT LoaiNhapKho FROM TTNhapKhoTP WHERE id=@Id LIMIT 1;", conn, tran))
+            {
+                cmd.Parameters.AddWithValue("@Id", idNhapKho);
+                object value = cmd.ExecuteScalar();
+                if (value == null || value == DBNull.Value) return null;
+                loai = Convert.ToString(value);
+            }
+
+            if (string.Equals(loai, "KIEM_KE", StringComparison.Ordinal))
+            {
+                return $"Phiếu nhập kho id={idNhapKho} là phiếu điều chỉnh kiểm kê nên không được sửa hoặc xóa. " +
+                    "Muốn thay đổi tồn, hãy lập phiếu điều chỉnh mới.";
+            }
+
+            using (var cmd = new SQLiteCommand(PhieuKiemKeSauCungNhomSql, conn, tran))
+            {
+                cmd.Parameters.AddWithValue("@Id", idNhapKho);
+                using SQLiteDataReader reader = cmd.ExecuteReader();
+                if (!reader.Read()) return null;
+
+                long phieuKiemKe = Convert.ToInt64(reader["PhieuId"]);
+                string lot = Convert.ToString(reader["Lot"]) ?? string.Empty;
+                long quyCach = Convert.ToInt64(reader["QuyCach"]);
+                return $"Phiếu nhập kho id={idNhapKho} được nhập trước phiếu kiểm kê id={phieuKiemKe} " +
+                    $"của cùng nhóm (Lot {lot}, quy cách {quyCach} m) nên đã bị khóa mọi sửa và xóa, kể cả ghi chú. " +
+                    "Muốn thay đổi tồn, hãy dùng phiếu điều chỉnh.";
+            }
+        }
+
+        /// <summary>
+        /// Ném <see cref="InvalidOperationException"/> nếu bất kỳ phiếu nhập kho nào của TTThanhPham thuộc diện khóa
+        /// kiểm kê (<see cref="LyDoKhoaKiemKe"/>). Dùng trước khi đổi sản phẩm / mã Bin hoặc xóa TTThanhPham.
+        /// </summary>
+        internal static void ChanNeuTTThanhPhamBiKhoa(SQLiteConnection conn, SQLiteTransaction tran, long ttThanhPhamId)
+        {
+            if (conn == null) throw new ArgumentNullException(nameof(conn));
+            // Database chỉ có phần sản xuất (chưa có bảng phiếu nhập kho) thì không có phiếu nào để khóa.
+            if (!TableExists(conn, tran, "TTNhapKhoTP")) return;
+
+            var dsPhieu = new List<long>();
+            using (var cmd = new SQLiteCommand(
+                "SELECT id FROM TTNhapKhoTP WHERE TTThanhPham_ID=@TpId ORDER BY id;", conn, tran))
+            {
+                cmd.Parameters.AddWithValue("@TpId", ttThanhPhamId);
+                using SQLiteDataReader reader = cmd.ExecuteReader();
+                while (reader.Read())
+                    dsPhieu.Add(Convert.ToInt64(reader[0]));
+            }
+
+            foreach (long idPhieu in dsPhieu)
+            {
+                string? lyDo = LyDoKhoaKiemKe(conn, tran, idPhieu);
+                if (lyDo != null)
+                {
+                    throw new InvalidOperationException(
+                        $"Không được đổi sản phẩm, mã Bin hoặc xóa thành phẩm id={ttThanhPhamId} vì nhóm tồn đã kiểm kê. {lyDo}");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Chặn câu lệnh đổi sản phẩm và/hoặc mã Bin của TTThanhPham khi TTThanhPham có phiếu bị khóa kiểm kê.
+        /// <paramref name="sanPhamMoi"/> / <paramref name="maBinMoi"/> = null nghĩa là câu lệnh không đổi trường đó.
+        /// Không đổi giá trị (so khớp chính xác) thì không kiểm tra.
+        /// </summary>
+        internal static void ChanNeuDoiNhomTTThanhPham(
+            SQLiteConnection conn, SQLiteTransaction tran, long ttThanhPhamId, long? sanPhamMoi, string? maBinMoi)
+        {
+            if (conn == null) throw new ArgumentNullException(nameof(conn));
+            if (!sanPhamMoi.HasValue && maBinMoi == null) return;
+
+            bool coDoi;
+            using (var cmd = new SQLiteCommand(@"
+                SELECT DanhSachSP_ID, MaBin
+                FROM TTThanhPham
+                WHERE id=@Id
+                LIMIT 1;", conn, tran))
+            {
+                cmd.Parameters.AddWithValue("@Id", ttThanhPhamId);
+                using SQLiteDataReader reader = cmd.ExecuteReader();
+                if (!reader.Read()) return;
+
+                long? sanPhamCu = reader["DanhSachSP_ID"] == DBNull.Value ? (long?)null : Convert.ToInt64(reader["DanhSachSP_ID"]);
+                string? maBinCu = reader["MaBin"] == DBNull.Value ? null : Convert.ToString(reader["MaBin"]);
+                coDoi = (sanPhamMoi.HasValue && sanPhamMoi != sanPhamCu)
+                    || (maBinMoi != null && !string.Equals(maBinMoi, maBinCu, StringComparison.Ordinal));
+            }
+
+            if (coDoi)
+                ChanNeuTTThanhPhamBiKhoa(conn, tran, ttThanhPhamId);
         }
 
         public static List<DG_TonKhoBTP_v02.Models.ThongTinCuonDay> LayThongTinCuonDay(long idNhapKho)

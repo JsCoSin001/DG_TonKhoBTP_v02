@@ -665,6 +665,9 @@ namespace DG_TonKhoBTP_v02.Database
 
         private static void UpdateTTThanhPham(SQLiteConnection conn, SQLiteTransaction tx, TTThanhPham m, long tpId, List<TTNVL> nvl)
         {
+            // Đổi sản phẩm/mã Bin của thành phẩm có phiếu nhập kho bị khóa kiểm kê làm lệch nhóm tồn đã kiểm: chặn.
+            DG_TonKhoBTP_v02.Database.ChatLuong.NhapKho_DB.ChanNeuDoiNhomTTThanhPham(conn, tx, tpId, m.DanhSachSP_ID, m.MaBin);
+
             const string sql = @"UPDATE TTThanhPham SET DanhSachSP_ID=@DanhSachSP_ID, MaBin=@MaBin, CongDoan=@CongDoan, GhiChu=@GhiChu, QC=@QC WHERE id=@id AND Temp = 0;";
             using var cmd = new SQLiteCommand(sql, conn, tx);
             cmd.Parameters.AddWithValue("@DanhSachSP_ID", m.DanhSachSP_ID); cmd.Parameters.AddWithValue("@MaBin", m.MaBin);

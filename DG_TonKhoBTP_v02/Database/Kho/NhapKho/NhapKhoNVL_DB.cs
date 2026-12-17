@@ -118,6 +118,10 @@ namespace DG_TonKhoBTP_v02.Database.Kho
                     tran,
                     input.TenKhongDau );
 
+                // Đổi sản phẩm/mã Bin của thành phẩm có phiếu nhập kho bị khóa kiểm kê: chặn.
+                DG_TonKhoBTP_v02.Database.ChatLuong.NhapKho_DB.ChanNeuDoiNhomTTThanhPham(
+                    conn, tran, input.TTThanhPhamId.Value, sp.Id, input.MaBin.Trim());
+
                 const string sql = @"
                     UPDATE TTThanhPham
                     SET DanhSachSP_ID   = @DanhSachSP_ID,

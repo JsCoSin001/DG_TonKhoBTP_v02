@@ -197,6 +197,22 @@ namespace DG_TonKhoBTP_v02.Database
                         if (r != null && r != DBNull.Value) existingId = Convert.ToInt64(r);
                     }
 
+                    if (existingId != 0)
+                    {
+                        // Câu UPDATE đổi sản phẩm của mọi TTThanhPham cùng MaBin: chặn nếu thành phẩm có phiếu bị khóa kiểm kê.
+                        // Sản phẩm mới NULL cũng là đổi sản phẩm (0 không trùng id thật nào).
+                        var dsTp = new List<long>();
+                        using (var selAll = new SQLiteCommand("SELECT id FROM TTThanhPham WHERE MaBin = @MaBin AND Temp = 0;", conn, tx))
+                        {
+                            selAll.Parameters.AddWithValue("@MaBin", maBin);
+                            using var rd = selAll.ExecuteReader();
+                            while (rd.Read()) dsTp.Add(Convert.ToInt64(rd[0]));
+                        }
+                        foreach (long tpId in dsTp)
+                            DG_TonKhoBTP_v02.Database.ChatLuong.NhapKho_DB.ChanNeuDoiNhomTTThanhPham(
+                                conn, tx, tpId, m.DanhSachSP_ID ?? 0L, null);
+                    }
+
                     string sql = existingId == 0 ? sqlInsert : sqlUpdate;
                     using var cmd = new SQLiteCommand(sql, conn, tx);
                     cmd.Parameters.AddWithValue("@DanhSachSP_ID", (object?)m.DanhSachSP_ID ?? DBNull.Value);

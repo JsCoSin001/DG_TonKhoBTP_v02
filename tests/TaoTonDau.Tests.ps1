@@ -23,6 +23,9 @@ ALTER TABLE TTCuonDay ADD COLUMN TTLo_ID INTEGER REFERENCES TTLo(id);
 ALTER TABLE TTCuonDay ADD COLUMN TTCuonDay_CD_ID INTEGER;
 INSERT INTO DanhSachMaSP(id,Ten,Ma,Ten_KhongDau,KieuSP) VALUES(2,'Cap CV 1x4','CV4','Cap CV 1x4','TP'),(3,'NVL','NVL','NVL','NVL');
 '@
+    # B1 ghi LoaiNhapKho tu dot kiem ke 2026-12-17: fixture can migration kiem ke (ConfigApp la dieu kien cua migration).
+    Invoke-EESql 'CREATE TABLE IF NOT EXISTS ConfigApp(id INTEGER PRIMARY KEY, Ten TEXT UNIQUE, GiaTri TEXT);'
+    Invoke-EESql ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../database/Migration_KiemKe_20261217.sql')))
     return $db
 }
 

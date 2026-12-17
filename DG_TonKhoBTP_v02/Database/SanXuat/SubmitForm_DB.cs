@@ -396,6 +396,10 @@ namespace DG_TonKhoBTP_v02.Database.SanXuat
                 if (giuTonHienTai && !string.Equals(maBinCu, thanhPham.MaBin, StringComparison.Ordinal))
                     throw new InvalidOperationException("LOT/Mã bin đã được sử dụng, không thể đổi mã.");
 
+                // Đổi sản phẩm/mã Bin của thành phẩm có phiếu nhập kho bị khóa kiểm kê: chặn.
+                DG_TonKhoBTP_v02.Database.ChatLuong.NhapKho_DB.ChanNeuDoiNhomTTThanhPham(
+                    conn, tx, idEdit, thanhPham.DanhSachSP_ID, thanhPham.MaBin);
+
                 const string updateThanhPhamSql = @"
                     UPDATE TTThanhPham
                     SET
@@ -1370,6 +1374,10 @@ namespace DG_TonKhoBTP_v02.Database.SanXuat
             bool giuTonHienTai = ThanhPhamDaDuocSuDung(conn, tx, thanhPhamId, out string maBinCu, out int danhSachSpCu);
             if (giuTonHienTai && !string.Equals(maBinCu, m.MaBin, StringComparison.Ordinal))
                 throw new InvalidOperationException("LOT/Mã bin đã được sử dụng, không thể đổi mã.");
+
+            // Đổi sản phẩm/mã Bin của thành phẩm có phiếu nhập kho bị khóa kiểm kê: chặn.
+            DG_TonKhoBTP_v02.Database.ChatLuong.NhapKho_DB.ChanNeuDoiNhomTTThanhPham(
+                conn, tx, thanhPhamId, m.DanhSachSP_ID, m.MaBin);
 
             int? maCongDoanMoi = null;
             if (m.CongDoan?.Id == CongDoanThanhPham_DB.MaGhepLoi && m.DanhSachSP_ID != danhSachSpCu)

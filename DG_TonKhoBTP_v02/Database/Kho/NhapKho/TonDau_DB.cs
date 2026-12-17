@@ -105,8 +105,8 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                 P("@SpId", sanPhamId), P("@MaBin", ma), P("@GhiChu", GhiChuNguonTonDau),
                 P("@LucNhap", lucNhap.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))));
             long nhapKhoId = Convert.ToInt64(GiaTriTonDau(conn, tran, @"
-                INSERT INTO TTNhapKhoTP (NgayNhapKho, TTThanhPham_ID, TenSP, TongChieuDai, GhiChu, NguoiLam)
-                VALUES (@Ngay, @TpId, @TenSP, @Tong, '', @NguoiLam);
+                INSERT INTO TTNhapKhoTP (NgayNhapKho, TTThanhPham_ID, TenSP, TongChieuDai, GhiChu, NguoiLam, LoaiNhapKho)
+                VALUES (@Ngay, @TpId, @TenSP, @Tong, '', @NguoiLam, 'TON_DAU');
                 SELECT last_insert_rowid();",
                 P("@Ngay", ngay), P("@TpId", tpId), P("@TenSP", ten),
                 P("@Tong", (long)cuon.SoCuon * cuon.TongChieuDai), P("@NguoiLam", nguoiLam.Trim())));

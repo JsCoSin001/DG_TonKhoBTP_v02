@@ -79,8 +79,12 @@ function New-KichBan {
     $s.P4 = Add-NhomChan -SpId $script:Sp -MaBin 'KK-L1/0-01-00' -QuyCach 100 -SoCuon 2
     $s.P6 = Add-NhomChan -SpId $script:Sp -MaBin 'KK-L1/0-02-00' -QuyCach 200 -SoCuon 3
     $s.Q = Add-NhomChan -SpId $script:Sp -MaBin 'KK-L2/0-01-00' -QuyCach 100 -SoCuon 3
+    # L3/100 (4 cuon) va R = ton dau L1/200 (3 cuon), deu nhap truoc K: dung cho ca chuyen vao nhom da kiem.
+    $s.P7 = Add-NhomChan -SpId $script:Sp -MaBin 'KK-L3/0-01-00' -QuyCach 100 -SoCuon 4
+    $s.R = [long]$script:NK::TaoTonDau('TD-L1/0-02-07', [long]$script:Sp, (New-Cuon 3 200), 'qa')
     $s.TpL1 = [long](Get-KKTpId 'KK-L1/0-01-00')
     $s.TpL2 = [long](Get-KKTpId 'KK-L2/0-01-00')
+    $s.TpL3 = [long](Get-KKTpId 'KK-L3/0-01-00')
     $s.K = Add-PhieuKiemKe -TtThanhPhamId $s.TpL1 -QuyCach 100 -SoCuon -4
     $s.P5 = [long]$script:NK::TaoTonDau('TD-L1/0-01-05', [long]$script:Sp, (New-Cuon 5 100), 'qa')
     if ($s.P5 -le $s.K) { throw "ASSERT: P5 phai co id lon hon K" }
@@ -230,6 +234,42 @@ Invoke-Case 'Doi_MaBin_san_pham_qua_DB_SanXuat_bi_chan' {
     $dsKk.Add($kk)
     Assert-ChanDieuChinh { [DG_TonKhoBTP_v02.Database.DB_KiemKe]::UpsertTTThanhPhamByMaBin($dsKk) } 'DB_KiemKe doi san pham cua L1 phai bi chan'
     Assert-Equal (Invoke-KKScalar 'SELECT DanhSachSP_ID FROM TTThanhPham WHERE id=@id' @{ '@id' = $s.TpL1 }) $script:Sp 'San pham L1 khong doi'
+}
+
+Invoke-Case 'Doi_quy_cach_vao_nhom_da_kiem_ke_bi_chan' {
+    $s = New-KichBan
+    $truoc = Get-SoDong
+    # P6 (L1/200, id < K) doi chieu dai sang 100 se roi vao nhom L1/100 truoc K.
+    Assert-ChanDieuChinh { Invoke-SuaChieuDai $s.P6 100 } 'Doi quy cach P6 sang 100 phai bi chan'
+    # R (ton dau L1/200, id < K, sua chieu dai hop le) cung bi chan khi sang 100.
+    Assert-ChanDieuChinh { Invoke-SuaChieuDai $s.R 100 } 'Doi quy cach R sang 100 phai bi chan'
+    Assert-Equal (Get-SoDong) $truoc 'Du lieu khong doi'
+    Assert-Equal (Get-TonNhom 'L1' 100) 50 'Ton L1/100 khong doi'
+    # Nhom dich chua co phieu KIEM_KE (L1/300): van doi duoc.
+    Invoke-SuaChieuDai $s.R 300
+    Assert-Equal (Invoke-KKScalar 'SELECT ChieuDai_1cuon FROM TTCuonDay WHERE ThongTinNhapKho_ID=@id' @{ '@id' = $s.R }) 300 'R da doi sang 300'
+    # Phieu moi hon K (ton dau L1/200 nhap sau K) doi sang 100: van duoc.
+    $moi = [long]$script:NK::TaoTonDau('TD-L1/0-02-08', [long]$script:Sp, (New-Cuon 2 200), 'qa')
+    Invoke-SuaChieuDai $moi 100
+    Assert-Equal (Get-TonNhom 'L1' 100) 52 'Ton L1/100 = 50 + 2 cuon cua phieu moi hon K'
+}
+
+Invoke-Case 'Doi_MaBin_vao_nhom_da_kiem_ke_bi_chan' {
+    $s = New-KichBan
+    $truoc = Get-SoDong
+    # L3 (id < K) doi MaBin sang Lot L1 se dua 4 cuon vao L1/100 truoc K.
+    Assert-ChanDieuChinh { Invoke-SanXuatUpdate $s.TpL3 $script:Sp 'KK-L1/0-03-00' } 'Doi MaBin L3 sang Lot L1 phai bi chan'
+    Assert-Equal (Invoke-KKScalar 'SELECT MaBin FROM TTThanhPham WHERE id=@id' @{ '@id' = $s.TpL3 }) 'KK-L3/0-01-00' 'MaBin L3 khong doi'
+    Assert-Equal (Get-SoDong) $truoc 'Du lieu khong doi'
+    Assert-Equal (Get-TonNhom 'L1' 100) 50 'Ton L1/100 khong doi'
+    # Nhom dich chua co phieu KIEM_KE (L4): van doi duoc.
+    Invoke-SanXuatUpdate $s.TpL3 $script:Sp 'KK-L4/0-01-00'
+    Assert-Equal (Invoke-KKScalar 'SELECT MaBin FROM TTThanhPham WHERE id=@id' @{ '@id' = $s.TpL3 }) 'KK-L4/0-01-00' 'L3 da doi sang L4'
+    # Thanh pham co phieu moi hon K doi MaBin sang Lot L1: van duoc.
+    $null = Add-NhomChan -SpId $script:Sp -MaBin 'KK-L5/0-01-00' -QuyCach 100 -SoCuon 3
+    $tpL5 = [long](Get-KKTpId 'KK-L5/0-01-00')
+    Invoke-SanXuatUpdate $tpL5 $script:Sp 'KK-L1/0-05-00'
+    Assert-Equal (Get-TonNhom 'L1' 100) 53 'Ton L1/100 = 50 + 3 cuon moi hon K'
 }
 
 Invoke-Case 'Ghi_dung_loai_phieu' {

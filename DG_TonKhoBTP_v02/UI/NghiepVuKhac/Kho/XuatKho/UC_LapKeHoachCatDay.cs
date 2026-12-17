@@ -754,13 +754,17 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                 ? model.DatTruoc + " cuộn"
                 : model.DatTruoc + " m";
             row.Cells[COL_CD_1C].Value = model.ChieuDai1Cuon;
-            row.Cells[COL_TON_CON_LAI].Value = (model.TonThucTe - model.DatTruoc)
-                + (model.LoaiDong == LapKeHoachCatDay_LoaiDong.CuonChan ? " cuộn" : " m");
+            row.Cells[COL_TON_CON_LAI].Value = model.Thieu > 0
+                ? "Thiếu " + model.Thieu + " cuộn"
+                : (model.TonThucTe - model.DatTruoc)
+                    + (model.LoaiDong == LapKeHoachCatDay_LoaiDong.CuonChan ? " cuộn" : " m");
+            row.Cells[COL_TON_CON_LAI].ToolTipText = model.CanhBaoTon ?? string.Empty;
             row.Cells[COL_SO_DAU].Value = model.SoDau.HasValue ? (object)model.SoDau.Value : string.Empty;
             row.Cells[COL_SO_CUOI].Value = model.SoCuoi.HasValue ? (object)model.SoCuoi.Value : string.Empty;
             row.Cells[COL_SO_LUONG_LAY].Value = model.SoLuongCanLay > 0 ? (object)model.SoLuongCanLay : string.Empty;
             row.Cells[COL_CD_CAT].Value = model.ChuoiChieuDaiCat;
-            row.Cells[COL_TRANG_THAI].Value = model.TrangThai + (model.DaTonTaiTrongDB ? "\n" + model.TienDoHienThi : "") + (model.CanhBaoHetTon ? " | Hết tồn" : "");
+            row.Cells[COL_TRANG_THAI].Value = model.TrangThai + (model.DaTonTaiTrongDB ? "\n" + model.TienDoHienThi : "") + (model.CanhBaoHetTon ? " | Hết tồn" : "")
+                + (model.CanhBaoTonAm ? " | Tồn âm" : "") + (model.CoMauThuan ? " | Mâu thuẫn chuyển lẻ" : "");
             row.Cells[COL_TRANG_THAI].ToolTipText = model.CanhBaoHetTon
                 ? "Tiến độ: " + model.TrangThai + ". Cảnh báo: Hết tồn kho."
                 : model.TrangThai;
@@ -1088,7 +1092,12 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                         ? model.NhomCatPopup.Count
                         : (string.IsNullOrWhiteSpace(model.ChuoiChieuDaiCat) ? 0 : 1);
                     int remainingWhole = Math.Max(0, qty - model.SoLuongDaLay);
-                    if (remainingWhole + soNhom > 0 && model.TonThucTe <= 0)
+                    if (model.KhongTangCamKet(remainingWhole + soNhom))
+                    {
+                        // Sửa giảm kế hoạch đang thiếu: không tạo cam kết mới nên không chặn vì tồn.
+                        model.SoLuongCanLay = qty;
+                    }
+                    else if (remainingWhole + soNhom > 0 && model.TonThucTe <= 0)
                     {
                         FrmWaiting.ShowGifAlert("Đã hết tồn kho");
                         model.SoLuongCanLay = _soLuongTruocEdit;
@@ -1176,7 +1185,11 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                     else
                     {
                         int remainingWhole = Math.Max(0, model.SoLuongCanLay - model.SoLuongDaLay);
-                        if (model.TonThucTe <= 0)
+                        if (model.KhongTangCamKet(remainingWhole + 1))
+                        {
+                            model.ChuoiChieuDaiCat = normalized;
+                        }
+                        else if (model.TonThucTe <= 0)
                         {
                             FrmWaiting.ShowGifAlert("Đã hết tồn kho");
                             model.ChuoiChieuDaiCat = _chuoiCatTruocEdit;
@@ -1599,6 +1612,10 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.XuatKho
                     FrmWaiting.ShowGifAlert("Kiểm tra lại dữ liệu.");
                     return false;
                 }
+
+                // Không vượt cam kết đã lưu (sửa giảm kế hoạch đang thiếu): DB vẫn kiểm tra lại lúc lưu.
+                if (model.KhongTangCamKet(remainingWhole + groups))
+                    return true;
 
                 if (remainingWhole + groups > 0 && model.TonThucTe <= 0)
                 {

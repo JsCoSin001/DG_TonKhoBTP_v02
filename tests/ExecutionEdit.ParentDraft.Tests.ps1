@@ -2,6 +2,9 @@
 $path=$null;$uc=$null
 try {
     $path=New-ExecutionEditFixture
+    # B2 doc ton co dau (TonKhoCoDau, dot kiem ke 2026-12-17) can cot LoaiNhapKho: ap migration kiem ke cho fixture.
+    Invoke-EESql 'CREATE TABLE IF NOT EXISTS ConfigApp(id INTEGER PRIMARY KEY, Ten TEXT UNIQUE, GiaTri TEXT);'
+    Invoke-EESql ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../database/Migration_KiemKe_20261217.sql')))
     Invoke-EESql "UPDATE B3TinhNangDuLieu SET ChoPhepSua=1 WHERE Ten='EXECUTION_EDIT';"
     $db=$script:EEAssembly.GetType('DG_TonKhoBTP_v02.Database.Kho.XuatKho.LapKeHoachCatDay_DB',$true)
     $context=$db.GetMethod('LayKeHoachTheoMa').Invoke($null,@('KH-TEST'))

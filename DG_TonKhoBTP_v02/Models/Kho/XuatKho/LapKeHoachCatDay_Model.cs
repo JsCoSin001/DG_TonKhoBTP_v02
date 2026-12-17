@@ -125,7 +125,34 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
         /// <summary>Reservation của các kế hoạch khác. Cuộn chẵn: cuộn; cuộn lẻ: chiều dài.</summary>
         public int DatTruoc { get; set; }
 
-        public int TonKhaDung => Math.Max(0, TonThucTe - DatTruoc);
+        /// <summary>Khả dụng = max(0, thực tế − đặt trước); nhóm mâu thuẫn chuyển lẻ không có khả dụng.</summary>
+        public int TonKhaDung => CoMauThuan ? 0 : Math.Max(0, TonThucTe - DatTruoc);
+
+        /// <summary>
+        /// Cuộn chẵn: số cuộn đặt trước không được tồn dương đáp ứng (TonKhoCoDau.TinhKhaDung).
+        /// Cuộn lẻ luôn 0.
+        /// </summary>
+        public int Thieu => LoaiDong == LapKeHoachCatDay_LoaiDong.CuonChan
+            ? (int)DG_TonKhoBTP_v02.Database.Kho.TonKho.TonKhoCoDau.TinhKhaDung(TonThucTe, DatTruoc).Thieu
+            : 0;
+
+        /// <summary>Pool cuộn chẵn có nhóm Lot tồn thô âm (cảnh báo, không tự điều chỉnh).</summary>
+        public bool CanhBaoTonAm { get; set; }
+
+        /// <summary>Pool cuộn chẵn có nhóm mâu thuẫn chuyển lẻ: không công bố số của nhóm đó, khả dụng 0.</summary>
+        public bool CoMauThuan { get; set; }
+
+        /// <summary>Nội dung cảnh báo tồn của pool (tồn âm, mâu thuẫn, nguồn thường âm).</summary>
+        public string CanhBaoTon { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Cam kết cuộn chẵn đã lưu của chính kế hoạch đang sửa (lấy nguyên còn lại + nhóm cắt chưa xong).
+        /// Thay đổi không vượt số này không làm tăng cam kết nên không bị chặn vì thiếu tồn.
+        /// </summary>
+        public int CamKetDaLuu { get; set; }
+
+        /// <summary>Yêu cầu mới không vượt cam kết đã lưu (sửa giảm kế hoạch đang thiếu).</summary>
+        public bool KhongTangCamKet(int yeuCau) => DaTonTaiTrongDB && yeuCau <= CamKetDaLuu;
 
         /// <summary>
         /// Giá trị hiển thị cột Chiều dài 1 cuộn.

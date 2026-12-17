@@ -1,4 +1,5 @@
-﻿using DG_TonKhoBTP_v02.Models.Kho.XuatKho;
+﻿using DG_TonKhoBTP_v02.Database.Kho.TonKho;
+using DG_TonKhoBTP_v02.Models.Kho.XuatKho;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -20,9 +21,36 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
         {
             public long DanhSachMaSP_ID { get; set; }
             public string TenSP { get; set; } = string.Empty;
+            /// <summary>Tồn cuộn chẵn có dấu: tổng các nhóm SP + Lot + quy cách (TonKhoCoDau), không kẹp 0.</summary>
             public int TonThucTe { get; set; }
             public int DatTruoc { get; set; }
             public int ChieuDaiChuan { get; set; }
+            /// <summary>Có nhóm mâu thuẫn chuyển lẻ: khả dụng = 0.</summary>
+            public bool CoMauThuan { get; set; }
+            /// <summary>Có nhóm Lot tồn thô âm.</summary>
+            public bool CoNhomAm { get; set; }
+            public string CanhBao { get; set; } = string.Empty;
+
+            public int KhaDung => CoMauThuan ? 0 : (int)TonKhoCoDau.TinhKhaDung(TonThucTe, DatTruoc).KhaDung;
+
+            /// <summary>Gán số tồn và cảnh báo từ một pool của TonKhoCoDau.</summary>
+            public void GanPool(TonKhoCoDau.TonPool? pool)
+            {
+                TonThucTe = pool == null ? 0 : checked((int)pool.ThucTe);
+                CoMauThuan = pool?.CoMauThuan ?? false;
+                CoNhomAm = pool?.CoNhomAm ?? false;
+                CanhBao = pool == null ? string.Empty : string.Join(Environment.NewLine, pool.CanhBao);
+            }
+
+            /// <summary>Chép số tồn, cờ và cảnh báo sang dòng lưới cuộn chẵn.</summary>
+            public void GanVaoDong(LapKeHoachCatDay_GridRow row)
+            {
+                row.TonThucTe = TonThucTe;
+                row.DatTruoc = DatTruoc;
+                row.CoMauThuan = CoMauThuan;
+                row.CanhBaoTonAm = CoNhomAm;
+                row.CanhBaoTon = CanhBao;
+            }
         }
 
         private sealed class PartialInventorySnapshot
@@ -138,6 +166,8 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 EnsurePlanningSchema(conn);
 
                 using var cmd = conn.CreateCommand();
+                // Chỉ dùng cho gợi ý tên sản phẩm: SP có pool cuộn chẵn tồn dương.
+                HashSet<long>? sanPhamCoTonChan = null;
 
                 if (searchType == LapKeHoachCatDay_SearchType.Lot)
                 {
@@ -176,86 +206,40 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                     // Goi y ten san pham:
                     // 1. Chi lay KieuSP = TP
                     // 2. Ten chua tu khoa
-                    // 3. Co ton kho B2 hop le
+                    // 3. Co ton kho B2 hop le: cuộn chẵn theo pool SP + quy cách có dấu (TonKhoCoDau,
+                    //    không xét từng nguồn dương riêng lẻ) hoặc cuộn lẻ ACTIVE còn chiều dài
                     // 4. Khong lay ID nho nhat tren toan bo
                     //    DanhSachMaSP vi co the trung ten TP/BTP
                     // 5. Khong hien thi trung ten
+                    sanPhamCoTonChan = new HashSet<long>(TonKhoCoDau
+                        .TinhPoolTheoQuyCach(TonKhoCoDau.DocNhomTonChan(conn, null, null))
+                        .Values
+                        .Where(x => x.ChieuDai > 0 && x.ThucTe > 0)
+                        .Select(x => x.SanPhamId));
 
                     cmd.CommandText = @"
-                WITH TonCoTheTim AS
-                (
-                    -- NGUON 1: CUON CHAN CON TON
-                    SELECT
-                        tp.DanhSachSP_ID AS ProductId
-                    FROM TTNhapKhoTP nk
-                    JOIN TTThanhPham tp
-                        ON tp.id = nk.TTThanhPham_ID
-                    JOIN TTCuonDay cd
-                        ON cd.ThongTinNhapKho_ID = nk.id
-                    WHERE
-                        cd.SoDau IS NULL
-                        AND cd.SoCuoi IS NULL
-                        AND cd.ChieuDai_1cuon > 0
-                        AND cd.SoCuon > 0
-
-                        AND COALESCE(
-                            (
-                                SELECT SUM(ls.SoLuong)
-                                FROM LichSuLayCuon ls
-                                WHERE ls.TTCuonDay_ID = cd.id
-                            ), 0
-                        ) >= 0
-
-                        AND
-                        (
-                            cd.SoCuon
-
-                            - COALESCE(
-                                (
-                                    SELECT SUM(ls.SoLuong)
-                                    FROM LichSuLayCuon ls
-                                    WHERE ls.TTCuonDay_ID = cd.id
-                                ), 0
-                            )
-
-                            - (
-                                SELECT COUNT(*)
-                                FROM TonCuonLe cl
-                                WHERE cl.TTCuonDay_ID = cd.id
-                                  AND EXISTS
-                                  (
-                                      SELECT 1
-                                      FROM LichSuCat lc
-                                      WHERE lc.TonCuonLe_ID = cl.id
-                                        AND lc.LoaiNguon = 'CUON_CHAN'
-                                  )
-                            )
-                        ) > 0
-
-                    UNION
-
-                    -- NGUON 2: CUON LE CON TON
-                    SELECT
-                        tp.DanhSachSP_ID AS ProductId
-                    FROM TonCuonLe tcl
-                    JOIN TTThanhPham tp
-                        ON tp.id = tcl.TTThanhPham_ID
-                    JOIN TTCuonDay cd
-                        ON cd.id = tcl.TTCuonDay_ID
-                    JOIN TTNhapKhoTP nk
-                        ON nk.id = cd.ThongTinNhapKho_ID
-                       AND nk.TTThanhPham_ID = tp.id
-                    WHERE
-                        TRIM(tcl.TrangThai) = 'ACTIVE'
-                            COLLATE NOCASE
-                        AND ABS(tcl.SoCuoi - tcl.SoDau) > 0
-                )
-
-                SELECT DISTINCT
-                    TRIM(sp.Ten) AS GiaTri
-                FROM TonCoTheTim tk
-                JOIN DanhSachMaSP sp
-                    ON sp.id = tk.ProductId
+                SELECT
+                    sp.id AS ProductId,
+                    TRIM(sp.Ten) AS GiaTri,
+                    EXISTS
+                    (
+                        -- CUON LE CON TON
+                        SELECT 1
+                        FROM TonCuonLe tcl
+                        JOIN TTThanhPham tp
+                            ON tp.id = tcl.TTThanhPham_ID
+                        JOIN TTCuonDay cd
+                            ON cd.id = tcl.TTCuonDay_ID
+                        JOIN TTNhapKhoTP nk
+                            ON nk.id = cd.ThongTinNhapKho_ID
+                           AND nk.TTThanhPham_ID = tp.id
+                        WHERE
+                            tp.DanhSachSP_ID = sp.id
+                            AND TRIM(tcl.TrangThai) = 'ACTIVE'
+                                COLLATE NOCASE
+                            AND ABS(tcl.SoCuoi - tcl.SoDau) > 0
+                    ) AS CoCuonLe
+                FROM DanhSachMaSP sp
                 WHERE
                     sp.Ten IS NOT NULL
                     AND TRIM(sp.Ten) <> ''
@@ -265,8 +249,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                     AND TRIM(sp.KieuSP) = 'TP'
                         COLLATE NOCASE
 
-                ORDER BY GiaTri COLLATE NOCASE
-                LIMIT 50;";
+                ORDER BY GiaTri COLLATE NOCASE, sp.id;";
                 }
 
                 cmd.Parameters.AddWithValue(
@@ -277,17 +260,31 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 ct.ThrowIfCancellationRequested();
 
                 using var reader = cmd.ExecuteReader();
+                var daCo = new HashSet<string>(StringComparer.Ordinal);
 
                 while (reader.Read())
                 {
                     ct.ThrowIfCancellationRequested();
 
-                    dt.Rows.Add(
-                        Convert.ToString(
-                            reader["GiaTri"],
-                            CultureInfo.InvariantCulture
-                        )
-                    );
+                    string giaTri = Convert.ToString(
+                        reader["GiaTri"],
+                        CultureInfo.InvariantCulture
+                    ) ?? string.Empty;
+
+                    if (sanPhamCoTonChan != null)
+                    {
+                        // Lọc tồn ở C# (quy tắc có dấu dùng chung), giữ DISTINCT tên và LIMIT 50 như trước.
+                        long productId = Convert.ToInt64(reader["ProductId"], CultureInfo.InvariantCulture);
+                        bool coCuonLe = Convert.ToInt64(reader["CoCuonLe"], CultureInfo.InvariantCulture) != 0;
+                        if (!coCuonLe && !sanPhamCoTonChan.Contains(productId))
+                            continue;
+                        if (!daCo.Add(giaTri))
+                            continue;
+                    }
+
+                    dt.Rows.Add(giaTri);
+                    if (dt.Rows.Count >= 50)
+                        break;
                 }
 
                 return dt;
@@ -356,16 +353,14 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
 
                     if (current == null)
                     {
-                        row.TonThucTe = 0;
-                        row.DatTruoc = 0;
+                        new FullInventorySnapshot().GanVaoDong(row);
                         row.TrangThai = LapKeHoachCatDay_TrangThai.HetTon;
                         row.CanEdit = false;
                         row.CanDelete = false;
                         continue;
                     }
 
-                    row.TonThucTe = current.TonThucTe;
-                    row.DatTruoc = current.DatTruoc;
+                    current.GanVaoDong(row);
                     if (current.ChieuDaiChuan > 0)
                     {
                         row.ChieuDai1Cuon = current.ChieuDaiChuan;
@@ -376,7 +371,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                         ? LapKeHoachCatDay_TrangThai.HetTon
                         : LapKeHoachCatDay_TrangThai.ChuaLuu;
                     row.CanEdit =
-                        current.TonThucTe - current.DatTruoc > 0 &&
+                        current.KhaDung > 0 &&
                         current.ChieuDaiChuan > 0;
                     row.CanDelete = false;
                     continue;
@@ -761,6 +756,10 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                         NhomCatDaLuu = fullGroups.Select(x=>x.Clone()).ToList(),
                         NhomCatNguonDaChuyenLe = convertedGroups.Select(x=>x.Clone()).ToList()
                     };
+                    ton.GanVaoDong(row);
+                    // Cùng định nghĩa với LayCamKetCuonChanDaLuu (kiểm tra lại lúc lưu).
+                    row.CamKetDaLuu = Math.Max(0, qc.Quantity - qc.Done)
+                        + fullGroups.Count(x => x.ChiTiet.Any(d => !d.DaThucHien));
                     if (fullGroups.Count == 1)
                         row.ChuoiChieuDaiCat = string.Join(";", fullGroups[0].ChiTiet
                             .Where(x => !x.DaThucHien)
@@ -1558,7 +1557,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             var rows = new List<LapKeHoachCatDay_GridRow>();
 
             foreach (FullInventorySnapshot full in batch.FullByLength.Values
-                .Where(x => x.TonThucTe > 0 && x.ChieuDaiChuan > 0)
+                .Where(x => CanHienPoolCuonChan(x) && x.ChieuDaiChuan > 0)
                 .OrderBy(x => x.TenSP, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(x => x.DanhSachMaSP_ID))
             {
@@ -1577,13 +1576,20 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             return rows;
         }
 
+        /// <summary>
+        /// Pool cuộn chẵn được hiện trên lưới tìm kiếm khi còn tồn dương, tồn âm (cảnh báo), mâu thuẫn,
+        /// hoặc tồn 0 nhưng còn đặt trước (nhận diện thiếu). Pool 0 không đặt trước thì ẩn như trước.
+        /// </summary>
+        private static bool CanHienPoolCuonChan(FullInventorySnapshot x) =>
+            x.TonThucTe != 0 || x.DatTruoc > 0 || x.CoMauThuan;
+
         private static List<LapKeHoachCatDay_GridRow> LayTonTheoSanPham(SQLiteConnection conn, long productId, long? excludePlanId)
         {
             InventoryBatchSnapshot batch = LayKhoBatch(conn, excludePlanId, productId);
             var rows = new List<LapKeHoachCatDay_GridRow>();
 
             foreach (FullInventorySnapshot full in batch.FullByLength.Values
-                .Where(x => x.DanhSachMaSP_ID == productId && x.TonThucTe > 0 && x.ChieuDaiChuan > 0)
+                .Where(x => x.DanhSachMaSP_ID == productId && CanHienPoolCuonChan(x) && x.ChieuDaiChuan > 0)
                 .OrderBy(x => x.ChieuDaiChuan))
                 rows.Add(TaoDongCuonChanMoi(full));
 
@@ -1608,19 +1614,19 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
         {
             var result = new InventoryBatchSnapshot();
 
+            // Tồn cuộn chẵn có dấu theo nhóm SP + Lot + quy cách (TonKhoCoDau, spec kiểm kê 6.2), đọc một lần
+            // trong cùng connection/transaction rồi gộp pool theo SP và theo SP + quy cách.
+            // Không lọc SoCuon > 0, không kẹp 0 từng nguồn; nguồn âm (KIEM_KE) chỉ làm giảm tồn.
+            List<TonKhoCoDau.NhomTonChan> nhomTon = TonKhoCoDau.DocNhomTonChan(conn, tx, onlyProductId);
+            Dictionary<long, TonKhoCoDau.TonPool> poolTheoSanPham = TonKhoCoDau.TinhPoolTheoSanPham(nhomTon);
+            Dictionary<(long SanPhamId, long ChieuDai), TonKhoCoDau.TonPool> poolTheoQuyCach =
+                TonKhoCoDau.TinhPoolTheoQuyCach(nhomTon);
+
+            // Đặt trước và quy cách chuẩn theo sản phẩm (mức sản phẩm, giữ nguyên cách tính cũ).
             const string fullSql = @"
                 WITH
                 Nhap AS (
                     SELECT tp.DanhSachSP_ID AS ProductId,
-                           COALESCE(SUM(
-                               CASE
-                                   WHEN cd.SoDau IS NULL
-                                    AND cd.SoCuoi IS NULL
-                                    AND COALESCE(cd.SoCuon, 0) > 0
-                                       THEN cd.SoCuon
-                                   ELSE 0
-                               END
-                           ), 0) AS TongNhap,
                            COUNT(DISTINCT
                                CASE
                                    WHEN cd.SoDau IS NULL
@@ -1643,26 +1649,6 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                     JOIN TTNhapKhoTP nk ON nk.TTThanhPham_ID = tp.id
                     JOIN TTCuonDay cd ON cd.ThongTinNhapKho_ID = nk.id
                     WHERE (@onlyProductId IS NULL OR tp.DanhSachSP_ID = @onlyProductId)
-                    GROUP BY tp.DanhSachSP_ID
-                ),
-                DaLay AS (
-                    SELECT tp.DanhSachSP_ID AS ProductId,
-                           COALESCE(SUM(ls.SoLuong), 0) AS SoLuong
-                    FROM LichSuLayCuon ls
-                    JOIN TTCuonDay cd ON cd.id = ls.TTCuonDay_ID
-                    JOIN TTNhapKhoTP nk ON nk.id = cd.ThongTinNhapKho_ID
-                    JOIN TTThanhPham tp ON tp.id = nk.TTThanhPham_ID
-                    WHERE (@onlyProductId IS NULL OR tp.DanhSachSP_ID = @onlyProductId)
-                    GROUP BY tp.DanhSachSP_ID
-                ),
-                DaChuyenLe AS (
-                    SELECT tp.DanhSachSP_ID AS ProductId,
-                           COUNT(DISTINCT lc.TonCuonLe_ID) AS SoLuong
-                    FROM LichSuCat lc
-                    JOIN TonCuonLe tcl ON tcl.id = lc.TonCuonLe_ID
-                    JOIN TTThanhPham tp ON tp.id = tcl.TTThanhPham_ID
-                    WHERE lc.LoaiNguon = 'CUON_CHAN'
-                      AND (@onlyProductId IS NULL OR tp.DanhSachSP_ID = @onlyProductId)
                     GROUP BY tp.DanhSachSP_ID
                 ),
                 DaLayTheoHang AS (
@@ -1709,9 +1695,6 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 )
                 SELECT sp.id AS ProductId,
                        COALESCE(sp.Ten, '') AS TenSP,
-                       COALESCE(n.TongNhap, 0) AS TongNhap,
-                       COALESCE(dl.SoLuong, 0) AS DaLay,
-                       COALESCE(dc.SoLuong, 0) AS DaChuyenLe,
                        COALESCE(dn.SoLuong, 0) + COALESCE(dnh.SoLuong, 0) AS DatTruoc,
                        CASE
                            WHEN COALESCE(n.SoLoaiChieuDai, 0) = 1
@@ -1719,14 +1702,12 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                            ELSE 0
                        END AS ChieuDaiChuan
                 FROM DanhSachMaSP sp
-                LEFT JOIN Nhap n ON n.ProductId = sp.id
-                LEFT JOIN DaLay dl ON dl.ProductId = sp.id
-                LEFT JOIN DaChuyenLe dc ON dc.ProductId = sp.id
+                JOIN Nhap n ON n.ProductId = sp.id
                 LEFT JOIN DatNguyen dn ON dn.ProductId = sp.id
                 LEFT JOIN DatNhom dnh ON dnh.ProductId = sp.id
-                WHERE (@onlyProductId IS NULL OR sp.id = @onlyProductId)
-                  AND COALESCE(n.TongNhap, 0) > 0;";
+                WHERE (@onlyProductId IS NULL OR sp.id = @onlyProductId);";
 
+            var tenSanPham = new Dictionary<long, string>();
             using (var cmd = new SQLiteCommand(fullSql, conn, tx))
             {
                 cmd.Parameters.AddWithValue("@excludePlanId", (object)excludePlanId ?? DBNull.Value);
@@ -1736,63 +1717,39 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 while (reader.Read())
                 {
                     long productId = Convert.ToInt64(reader["ProductId"], CultureInfo.InvariantCulture);
-                    int imported = Convert.ToInt32(reader["TongNhap"], CultureInfo.InvariantCulture);
-                    int taken = Convert.ToInt32(reader["DaLay"], CultureInfo.InvariantCulture);
-                    int converted = Convert.ToInt32(reader["DaChuyenLe"], CultureInfo.InvariantCulture);
+                    string tenSP = Convert.ToString(reader["TenSP"], CultureInfo.InvariantCulture) ?? string.Empty;
+                    tenSanPham[productId] = tenSP;
+                    if (!poolTheoSanPham.TryGetValue(productId, out var poolSanPham))
+                        continue;
 
-                    result.FullByProduct[productId] = new FullInventorySnapshot
+                    var snapshot = new FullInventorySnapshot
                     {
                         DanhSachMaSP_ID = productId,
-                        TenSP = Convert.ToString(reader["TenSP"], CultureInfo.InvariantCulture) ?? string.Empty,
-                        TonThucTe = Math.Max(0, imported - taken - converted),
+                        TenSP = tenSP,
                         DatTruoc = Convert.ToInt32(reader["DatTruoc"], CultureInfo.InvariantCulture),
                         ChieuDaiChuan = Convert.ToInt32(reader["ChieuDaiChuan"], CultureInfo.InvariantCulture)
                     };
+                    snapshot.GanPool(poolSanPham);
+                    result.FullByProduct[productId] = snapshot;
                 }
             }
 
-            // Authoritative full-reel inventory: distinct (product, per-reel length) groups.
-            const string perLengthSql = @"
-                SELECT tp.DanhSachSP_ID AS ProductId, COALESCE(sp.Ten,'') AS TenSP,
-                       cd.id AS SourceId, cd.ChieuDai_1cuon AS L,
-                       cd.SoCuon AS Imported,
-                       COALESCE((SELECT SUM(ls.SoLuong) FROM LichSuLayCuon ls
-                           WHERE ls.TTCuonDay_ID=cd.id),0) AS Taken,
-                       COALESCE((SELECT COUNT(*) FROM TonCuonLe cl
-                           WHERE cl.TTCuonDay_ID=cd.id AND EXISTS (
-                           SELECT 1 FROM LichSuCat lc WHERE lc.TonCuonLe_ID=cl.id
-                               AND lc.LoaiNguon='CUON_CHAN')),0) AS Converted
-                FROM TTCuonDay cd
-                JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
-                JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID
-                JOIN DanhSachMaSP sp ON sp.id=tp.DanhSachSP_ID
-                WHERE tp.NhapKho=1 AND tp.Temp=0
-                  AND cd.SoDau IS NULL AND cd.SoCuoi IS NULL
-                  AND cd.ChieuDai_1cuon>0 AND cd.SoCuon>0
-                  AND (@onlyProductId IS NULL OR tp.DanhSachSP_ID=@onlyProductId);";
-            using (var cmd = new SQLiteCommand(perLengthSql, conn, tx))
+            // Authoritative full-reel inventory: pool (product, per-reel length) = tổng có dấu các nhóm Lot.
+            foreach (TonKhoCoDau.TonPool pool in poolTheoQuyCach.Values)
             {
-                cmd.Parameters.AddWithValue("@onlyProductId", (object)onlyProductId ?? DBNull.Value);
-                using var rd = cmd.ExecuteReader();
-                while (rd.Read())
+                long chieuDai = pool.ChieuDai ?? 0;
+                if (chieuDai <= 0)
+                    continue;
+                int length = checked((int)chieuDai);
+                tenSanPham.TryGetValue(pool.SanPhamId, out var tenSP);
+                var data = new FullInventorySnapshot
                 {
-                    long pid = Convert.ToInt64(rd["ProductId"], CultureInfo.InvariantCulture);
-                    int length = Convert.ToInt32(rd["L"], CultureInfo.InvariantCulture);
-                    string key = TaoRowKeyCuonChan(pid, length);
-                    if (!result.FullByLength.TryGetValue(key, out FullInventorySnapshot data))
-                    {
-                        data = new FullInventorySnapshot { DanhSachMaSP_ID = pid,
-                            TenSP = Convert.ToString(rd["TenSP"], CultureInfo.InvariantCulture) ?? string.Empty,
-                            ChieuDaiChuan = length };
-                        result.FullByLength.Add(key, data);
-                    }
-                    int imported = Convert.ToInt32(rd["Imported"], CultureInfo.InvariantCulture);
-                    int taken = Convert.ToInt32(rd["Taken"], CultureInfo.InvariantCulture);
-                    int converted = Convert.ToInt32(rd["Converted"], CultureInfo.InvariantCulture);
-                    if (taken < 0 || converted < 0 || taken + converted > imported)
-                        continue; // isolate malformed source; never invent stock
-                    data.TonThucTe += imported - taken - converted;
-                }
+                    DanhSachMaSP_ID = pool.SanPhamId,
+                    TenSP = tenSP ?? string.Empty,
+                    ChieuDaiChuan = length
+                };
+                data.GanPool(pool);
+                result.FullByLength[TaoRowKeyCuonChan(pool.SanPhamId, length)] = data;
             }
             const string perLengthReservedSql = @"
                 SELECT qc.ChieuDai1Cuon AS L, kh.DanhSachMaSP_ID AS ProductId,
@@ -1896,6 +1853,10 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             return string.Equals((trangThai ?? string.Empty).Trim(), "ACTIVE", StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>
+        /// Tồn cuộn chẵn theo TTThanhPham (Bin): trả tồn có dấu của <b>nhóm Lot chứa Bin đó</b>
+        /// (mọi quy cách của SP + Lot, theo TonKhoCoDau), không phải riêng Bin.
+        /// </summary>
         private static Dictionary<long, FullInventorySnapshot> LayTonCuonChanTheoTTThanhPhamBatch(
             SQLiteConnection conn,
             IEnumerable<long> ttThanhPhamIds,
@@ -1912,90 +1873,76 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 return result;
 
             var parameterNames = ids.Select((x, i) => "@tp" + i.ToString(CultureInfo.InvariantCulture)).ToList();
-            string inClause = string.Join(",", parameterNames);
-
             string sql = @"
-                WITH
-                Nhap AS (
-                    SELECT nk.TTThanhPham_ID AS TTThanhPham_ID,
-                           COALESCE(SUM(
-                               CASE
-                                   WHEN cd.SoDau IS NULL
-                                    AND cd.SoCuoi IS NULL
-                                    AND COALESCE(cd.SoCuon, 0) > 0
-                                       THEN cd.SoCuon
-                                   ELSE 0
-                               END
-                           ), 0) AS TongNhap
-                    FROM TTNhapKhoTP nk
-                    JOIN TTCuonDay cd ON cd.ThongTinNhapKho_ID = nk.id
-                    WHERE nk.TTThanhPham_ID IN (" + inClause + @")
-                    GROUP BY nk.TTThanhPham_ID
-                ),
-                DaLay AS (
-                    SELECT nk.TTThanhPham_ID AS TTThanhPham_ID,
-                           COALESCE(SUM(ls.SoLuong), 0) AS SoLuong
-                    FROM LichSuLayCuon ls
-                    JOIN TTCuonDay cd ON cd.id = ls.TTCuonDay_ID
-                    JOIN TTNhapKhoTP nk ON nk.id = cd.ThongTinNhapKho_ID
-                    WHERE nk.TTThanhPham_ID IN (" + inClause + @")
-                    GROUP BY nk.TTThanhPham_ID
-                ),
-                DaChuyenLe AS (
-                    SELECT tcl.TTThanhPham_ID AS TTThanhPham_ID,
-                           COUNT(DISTINCT lc.TonCuonLe_ID) AS SoLuong
-                    FROM LichSuCat lc
-                    JOIN TonCuonLe tcl ON tcl.id = lc.TonCuonLe_ID
-                    WHERE lc.LoaiNguon = 'CUON_CHAN'
-                      AND tcl.TTThanhPham_ID IN (" + inClause + @")
-                    GROUP BY tcl.TTThanhPham_ID
-                )
                 SELECT tp.id AS TTThanhPham_ID,
                        tp.DanhSachSP_ID AS ProductId,
                        COALESCE(sp.Ten, '') AS TenSP,
-                       COALESCE(n.TongNhap, 0) AS TongNhap,
-                       COALESCE(dl.SoLuong, 0) AS DaLay,
-                       COALESCE(dc.SoLuong, 0) AS DaChuyenLe
+                       " + TonKhoCoDau.KhoaLotSql + @" AS Lot
                 FROM TTThanhPham tp
                 JOIN DanhSachMaSP sp ON sp.id = tp.DanhSachSP_ID
-                LEFT JOIN Nhap n ON n.TTThanhPham_ID = tp.id
-                LEFT JOIN DaLay dl ON dl.TTThanhPham_ID = tp.id
-                LEFT JOIN DaChuyenLe dc ON dc.TTThanhPham_ID = tp.id
-                WHERE tp.id IN (" + inClause + @");";
+                WHERE tp.id IN (" + string.Join(",", parameterNames) + @");";
 
-            using var cmd = new SQLiteCommand(sql, conn, tx);
-            for (int i = 0; i < ids.Count; i++)
-                cmd.Parameters.AddWithValue(parameterNames[i], ids[i]);
-
-            using var reader = cmd.ExecuteReader();
-            while (reader.Read())
+            var bins = new List<(long TpId, long ProductId, string TenSP, string Lot)>();
+            using (var cmd = new SQLiteCommand(sql, conn, tx))
             {
-                long tpId = Convert.ToInt64(reader["TTThanhPham_ID"], CultureInfo.InvariantCulture);
-                long productId = Convert.ToInt64(reader["ProductId"], CultureInfo.InvariantCulture);
-                int imported = Convert.ToInt32(reader["TongNhap"], CultureInfo.InvariantCulture);
-                int taken = Convert.ToInt32(reader["DaLay"], CultureInfo.InvariantCulture);
-                int converted = Convert.ToInt32(reader["DaChuyenLe"], CultureInfo.InvariantCulture);
-
-                fullByProduct.TryGetValue(productId, out FullInventorySnapshot productSnapshot);
-
-                result[tpId] = new FullInventorySnapshot
+                for (int i = 0; i < ids.Count; i++)
+                    cmd.Parameters.AddWithValue(parameterNames[i], ids[i]);
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
                 {
-                    DanhSachMaSP_ID = productId,
-                    TenSP = Convert.ToString(reader["TenSP"], CultureInfo.InvariantCulture) ?? string.Empty,
-                    TonThucTe = Math.Max(0, imported - taken - converted),
+                    bins.Add((
+                        Convert.ToInt64(reader["TTThanhPham_ID"], CultureInfo.InvariantCulture),
+                        Convert.ToInt64(reader["ProductId"], CultureInfo.InvariantCulture),
+                        Convert.ToString(reader["TenSP"], CultureInfo.InvariantCulture) ?? string.Empty,
+                        Convert.ToString(reader["Lot"], CultureInfo.InvariantCulture) ?? string.Empty));
+                }
+            }
+
+            var nhomTheoSanPham = new Dictionary<long, List<TonKhoCoDau.NhomTonChan>>();
+            foreach (var bin in bins)
+            {
+                fullByProduct.TryGetValue(bin.ProductId, out FullInventorySnapshot productSnapshot);
+                var snapshot = new FullInventorySnapshot
+                {
+                    DanhSachMaSP_ID = bin.ProductId,
+                    TenSP = bin.TenSP,
                     DatTruoc = productSnapshot?.DatTruoc ?? 0,
                     ChieuDaiChuan = productSnapshot?.ChieuDaiChuan ?? 0
                 };
+                snapshot.GanPool(LayPoolNhomLot(conn, tx, bin.ProductId, bin.Lot, nhomTheoSanPham));
+                result[bin.TpId] = snapshot;
             }
 
             return result;
         }
 
+        /// <summary>Pool có dấu của một nhóm SP + Lot (mọi quy cách); null khi nhóm không có nguồn chẵn.</summary>
+        private static TonKhoCoDau.TonPool? LayPoolNhomLot(
+            SQLiteConnection conn,
+            SQLiteTransaction? tx,
+            long productId,
+            string lot,
+            Dictionary<long, List<TonKhoCoDau.NhomTonChan>>? cache = null)
+        {
+            List<TonKhoCoDau.NhomTonChan>? nhom = null;
+            if (cache == null || !cache.TryGetValue(productId, out nhom))
+            {
+                nhom = TonKhoCoDau.DocNhomTonChan(conn, tx, productId);
+                cache?.Add(productId, nhom);
+            }
+            TonKhoCoDau.TinhPoolTheoSanPham(nhom.Where(x => string.Equals(x.Lot, lot, StringComparison.Ordinal)))
+                .TryGetValue(productId, out var pool);
+            return pool;
+        }
+
         private static LapKeHoachCatDay_GridRow TaoDongCuonChanMoi(FullInventorySnapshot ton)
         {
-            bool canEdit = ton.TonThucTe - ton.DatTruoc > 0 && ton.ChieuDaiChuan > 0;
+            bool canEdit = ton.KhaDung > 0 && ton.ChieuDaiChuan > 0;
             return new LapKeHoachCatDay_GridRow
             {
+                CoMauThuan = ton.CoMauThuan,
+                CanhBaoTonAm = ton.CoNhomAm,
+                CanhBaoTon = ton.CanhBao,
                 RowKey = TaoRowKeyCuonChan(ton.DanhSachMaSP_ID, ton.ChieuDaiChuan),
                 LoaiDong = LapKeHoachCatDay_LoaiDong.CuonChan,
                 DanhSachMaSP_ID = ton.DanhSachMaSP_ID,
@@ -2005,7 +1952,10 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 ChieuDai1Cuon = ton.ChieuDaiChuan,
                 ChieuDaiChuanKeHoach = ton.ChieuDaiChuan > 0 ? (int?)ton.ChieuDaiChuan : null,
                 DaTonTaiTrongDB = false,
-                TrangThai = LapKeHoachCatDay_TrangThai.ChuaLuu,
+                // Pool tồn 0/âm chỉ hiện để nhận diện thiếu/cảnh báo, giống LamMoiTonChoCacDong.
+                TrangThai = ton.TonThucTe <= 0
+                    ? LapKeHoachCatDay_TrangThai.HetTon
+                    : LapKeHoachCatDay_TrangThai.ChuaLuu,
                 CanEdit = canEdit,
                 CanDelete = false
             };
@@ -2049,50 +1999,16 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 result.TenSP = Convert.ToString(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) ?? string.Empty;
             }
 
-            const string importSql = @"
-                SELECT COALESCE(SUM(CASE WHEN cd.SoCuon > 0 THEN cd.SoCuon ELSE 0 END), 0) AS TongNhap
-                FROM TTCuonDay cd
-                JOIN TTNhapKhoTP nk ON nk.id = cd.ThongTinNhapKho_ID
-                JOIN TTThanhPham tp ON tp.id = nk.TTThanhPham_ID
-                WHERE tp.DanhSachSP_ID = @productId
-                  AND cd.SoDau IS NULL
-                  AND cd.SoCuoi IS NULL;";
-
-            int imported;
-            using (var cmd = new SQLiteCommand(importSql, conn, tx))
-            {
-                cmd.Parameters.AddWithValue("@productId", productId);
-                using var reader = cmd.ExecuteReader();
-                reader.Read();
-                imported = Convert.ToInt32(reader["TongNhap"], CultureInfo.InvariantCulture);
-            }
-
-            const string takenSql = @"
-                SELECT COALESCE(SUM(ls.SoLuong), 0)
-                FROM LichSuLayCuon ls
-                JOIN TTCuonDay cd ON cd.id = ls.TTCuonDay_ID
-                JOIN TTNhapKhoTP nk ON nk.id = cd.ThongTinNhapKho_ID
-                JOIN TTThanhPham tp ON tp.id = nk.TTThanhPham_ID
-                WHERE tp.DanhSachSP_ID = @productId;";
-            int taken = ExecuteInt(conn, tx, takenSql, ("@productId", (object)productId));
-
-            const string cutSql = @"
-                SELECT COUNT(DISTINCT lc.TonCuonLe_ID)
-                FROM LichSuCat lc
-                JOIN TonCuonLe tcl ON tcl.id = lc.TonCuonLe_ID
-                JOIN TTCuonDay cd ON cd.id = tcl.TTCuonDay_ID
-                JOIN TTNhapKhoTP nk ON nk.id = cd.ThongTinNhapKho_ID
-                JOIN TTThanhPham tp ON tp.id = nk.TTThanhPham_ID
-                WHERE lc.LoaiNguon = 'CUON_CHAN'
-                  AND tp.DanhSachSP_ID = @productId;";
-            int converted = ExecuteInt(conn, tx, cutSql, ("@productId", (object)productId));
-
-            result.TonThucTe = Math.Max(0, imported - taken - converted);
+            // Tồn có dấu của sản phẩm = tổng các nhóm Lot + quy cách (TonKhoCoDau), không kẹp 0.
+            TonKhoCoDau.TinhPoolTheoSanPham(TonKhoCoDau.DocNhomTonChan(conn, tx, productId))
+                .TryGetValue(productId, out var pool);
+            result.GanPool(pool);
             result.DatTruoc = LayDatTruocCuonChan(conn, tx, productId, excludePlanId);
             result.ChieuDaiChuan = LayChieuDaiChuanSanPham(conn, productId, tx);
             return result;
         }
 
+        /// <summary>Tồn có dấu của nhóm Lot chứa Bin <paramref name="ttThanhPhamId"/> (không phải riêng Bin).</summary>
         private static FullInventorySnapshot LayTonCuonChanTheoTTThanhPham(
             SQLiteConnection conn,
             long ttThanhPhamId,
@@ -2108,32 +2024,18 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
                 result.TenSP = Convert.ToString(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) ?? string.Empty;
             }
 
-            const string importSql = @"
-                SELECT COALESCE(SUM(CASE WHEN cd.SoCuon > 0 THEN cd.SoCuon ELSE 0 END), 0) AS TongNhap
-                FROM TTCuonDay cd
-                JOIN TTNhapKhoTP nk ON nk.id = cd.ThongTinNhapKho_ID
-                WHERE nk.TTThanhPham_ID = @tpId
-                  AND cd.SoDau IS NULL
-                  AND cd.SoCuoi IS NULL;";
-            int imported = ExecuteInt(conn, tx, importSql, ("@tpId", (object)ttThanhPhamId));
+            string lot;
+            using (var cmd = new SQLiteCommand(
+                "SELECT " + TonKhoCoDau.KhoaLotSql + " FROM TTThanhPham tp WHERE tp.id = @tpId;", conn, tx))
+            {
+                cmd.Parameters.AddWithValue("@tpId", ttThanhPhamId);
+                object value = cmd.ExecuteScalar();
+                lot = value == null || value == DBNull.Value
+                    ? null
+                    : Convert.ToString(value, CultureInfo.InvariantCulture);
+            }
 
-            const string takenSql = @"
-                SELECT COALESCE(SUM(ls.SoLuong), 0)
-                FROM LichSuLayCuon ls
-                JOIN TTCuonDay cd ON cd.id = ls.TTCuonDay_ID
-                JOIN TTNhapKhoTP nk ON nk.id = cd.ThongTinNhapKho_ID
-                WHERE nk.TTThanhPham_ID = @tpId;";
-            int taken = ExecuteInt(conn, tx, takenSql, ("@tpId", (object)ttThanhPhamId));
-
-            const string convertedSql = @"
-                SELECT COUNT(DISTINCT lc.TonCuonLe_ID)
-                FROM LichSuCat lc
-                JOIN TonCuonLe tcl ON tcl.id = lc.TonCuonLe_ID
-                WHERE lc.LoaiNguon = 'CUON_CHAN'
-                  AND tcl.TTThanhPham_ID = @tpId;";
-            int converted = ExecuteInt(conn, tx, convertedSql, ("@tpId", (object)ttThanhPhamId));
-
-            result.TonThucTe = Math.Max(0, imported - taken - converted);
+            result.GanPool(lot == null ? null : LayPoolNhomLot(conn, tx, productId, lot));
             result.DatTruoc = LayDatTruocCuonChan(conn, tx, productId, excludePlanId);
             result.ChieuDaiChuan = LayChieuDaiChuanSanPham(conn, productId, tx);
             return result;
@@ -2685,19 +2587,28 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
 
             int remainingWhole = row.SoLuongCanLay - executedWhole;
             int required = remainingWhole + desiredGroups.Count;
-            int available = Math.Max(0, current.TonThucTe - current.DatTruoc);
+            // Tồn có dấu đọc lại trong giao dịch; mâu thuẫn chuyển lẻ → khả dụng 0.
+            int available = current.KhaDung;
+            // Cam kết đã lưu của chính kế hoạch (trước khi ghi): không vượt số này thì không tạo cam kết mới,
+            // nên kế hoạch đang thiếu vẫn sửa giảm được và không bị tự sửa/hủy (spec 6.2, 6.4 mục 5).
+            bool khongTangCamKet = required <= LayCamKetCuonChanDaLuu(conn, tx, qcId);
             if (required <= 0 && executedWhole <= 0 &&
                 !savedFullGroups.Any(x => x.CoThucHien))
             {
                 error = "Kiểm tra lại dữ liệu.";
                 return false;
             }
-            if (required > 0 && current.TonThucTe <= 0)
+            if (required > 0 && current.CoMauThuan && !khongTangCamKet)
+            {
+                error = "Tồn cuộn chẵn đang mâu thuẫn chuyển lẻ, không thể tạo cam kết mới. " + current.CanhBao;
+                return false;
+            }
+            if (required > 0 && current.TonThucTe <= 0 && !khongTangCamKet)
             {
                 error = "Đã hết tồn kho";
                 return false;
             }
-            if (required > available)
+            if (required > available && !khongTangCamKet)
             {
                 error = "Số cuộn khả dụng không đủ";
                 return false;
@@ -2781,6 +2692,13 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             }
 
             int requiredLength = desired.Sum();
+            // Cuộn lẻ HET không được cấp phát mới; chỉ giữ được phần đã cam kết trước đó (không tăng).
+            if (requiredLength > 0 && !LaCuonLeDangHoatDong(current.TrangThai)
+                && requiredLength > LayChieuDaiDaCamKetCuonLe(conn, tx, khId, row.TonCuonLe_ID.Value))
+            {
+                error = "Cuộn " + current.MaCuon + " đã hết (HET), không thể cấp phát mới.";
+                return false;
+            }
             int available = Math.Max(0, current.TonThucTe - current.DatTruoc);
             if (requiredLength > 0 && current.TonThucTe <= 0)
             {
@@ -3063,6 +2981,40 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             cmd.Parameters.AddWithValue("@standard", standard);
             cmd.ExecuteNonQuery();
             return conn.LastInsertRowId;
+        }
+
+        /// <summary>
+        /// Cam kết cuộn chẵn đã lưu của một quy cách kế hoạch, cùng định nghĩa đặt trước ở LayKhoBatch:
+        /// lấy nguyên còn lại + số nhóm cắt từ cuộn chẵn còn đoạn chưa thực hiện.
+        /// </summary>
+        private static int LayCamKetCuonChanDaLuu(SQLiteConnection conn, SQLiteTransaction tx, long qcId)
+        {
+            const string sql = @"
+                SELECT MAX(0, qc.SoLuongCuonCanLay - COALESCE((
+                           SELECT SUM(ls.SoLuong) FROM LichSuLayCuon ls
+                           WHERE ls.QuyCachCuonChan_ID = qc.id), 0))
+                     + (SELECT COUNT(*) FROM KeHoachCatNhom n
+                        WHERE n.QuyCachCuonChan_ID = qc.id AND n.TonCuonLe_ID IS NULL
+                          AND EXISTS (SELECT 1 FROM KeHoachCatChiTiet d
+                              LEFT JOIN LichSuCat lc ON lc.KeHoachCatChiTiet_ID = d.id
+                              WHERE d.KeHoachCatNhom_ID = n.id AND lc.id IS NULL))
+                FROM KeHoachHangQuyCachCuonChan qc
+                WHERE qc.id = @qcId;";
+            return ExecuteInt(conn, tx, sql, ("@qcId", (object)qcId));
+        }
+
+        /// <summary>Tổng chiều dài đoạn chưa thực hiện mà kế hoạch hàng này đã giữ trên một cuộn lẻ.</summary>
+        private static int LayChieuDaiDaCamKetCuonLe(SQLiteConnection conn, SQLiteTransaction tx, long khId, long tonCuonLeId)
+        {
+            const string sql = @"
+                SELECT COALESCE(SUM(d.ChieuDaiCanCat), 0)
+                FROM KeHoachCatChiTiet d
+                JOIN KeHoachCatNhom n ON n.id = d.KeHoachCatNhom_ID
+                LEFT JOIN LichSuCat lc ON lc.KeHoachCatChiTiet_ID = d.id
+                WHERE n.KeHoachHang_ID = @khId
+                  AND n.TonCuonLe_ID = @tonCuonLeId
+                  AND lc.id IS NULL;";
+            return ExecuteInt(conn, tx, sql, ("@khId", (object)khId), ("@tonCuonLeId", (object)tonCuonLeId));
         }
 
         private static int LaySoLuongDaLayQuyCach(SQLiteConnection conn, SQLiteTransaction tx, long qcId)

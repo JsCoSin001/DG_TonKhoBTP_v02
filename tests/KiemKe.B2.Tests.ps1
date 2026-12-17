@@ -280,4 +280,32 @@ Invoke-Case 'Mau_thuan_chuyen_le_chan_cam_ket_moi' {
     Assert-True (-not $r.ThanhCong) 'Mau thuan: luu cam ket moi bi chan'
 }
 
+Invoke-Case 'Pool_co_nhom_mau_thuan_thieu_bang_dat_truoc_khop_B5' {
+    # Spec 6.2: pool co nhom mau thuan khong cong bo so ton, kha dung 0 -> toan bo dat truoc la thieu.
+    # Nhom A (Lot A9510) sach 10 cuon; nhom B (Lot B9510) mau thuan (1 reel lien ket khong co lich su CUON_CHAN); giu 4.
+    $sp = 9510
+    $null = Add-NhomChan -SpId $sp -MaBin 'A1-A9510/1-01-00' -QuyCach $script:QC -SoCuon 10
+    $nkB = Add-NhomChan -SpId $sp -MaBin 'A1-B9510/1-01-00' -QuyCach $script:QC -SoCuon 5
+    $null = Add-ChuyenLe $nkB
+    $null = Add-KeHoachGiu 'KH-MT4' $sp 4
+    $row = @(Find-Chan $sp)
+    Assert-Equal $row.Count 1 'Pool mau thuan: mot dong cuon chan'
+    $row = $row[0]
+    Assert-True $row.CoMauThuan 'Pool mau thuan: CoMauThuan'
+    Assert-Equal $row.DatTruoc 4 'Pool mau thuan: DatTruoc'
+    Assert-Equal $row.TonKhaDung 0 'Pool mau thuan: kha dung 0'
+    Assert-Equal $row.Thieu 4 'Pool mau thuan: thieu = toan bo dat truoc'
+    # B5 cung pool: dong Excel gop quy cach -> dat truoc 4 x QC, kha dung -4 x QC (thieu 4 cuon).
+    Invoke-EESql 'ALTER TABLE DanhSachMaSP ADD COLUMN Ten_KhongDau TEXT;'
+    $b5 = $script:EEAssembly.GetType('DG_TonKhoBTP_v02.Database.Kho.TonKho.BC_TonKho_DB', $true)
+    $m = $b5.GetMethod('LayTonKhoExcelTheoLoc', [Reflection.BindingFlags]'Static,NonPublic')
+    try { $rows = @($m.Invoke($null, @($true, $false))) } catch { if ($_.Exception.InnerException) { throw $_.Exception.InnerException }; throw }
+    $cuon = 'Cu' + [char]0x1ED9 + 'n'
+    $excel = @($rows | ForEach-Object { $_ } | Where-Object { $_.DanhSachMaSPId -eq $sp -and $_.Loai -ceq $cuon -and $_.ChieuDaiMoiCuon -eq $script:QC })
+    Assert-Equal $excel.Count 1 'B5 mot dong Excel cho pool'
+    Assert-Equal $excel[0].ChieuDaiTonDatTruoc (4 * $script:QC) 'B5 dat truoc 4 cuon'
+    Assert-Equal $excel[0].ChieuDaiTonKhaDung (-4 * $script:QC) 'B5 kha dung -4 cuon'
+    Assert-Equal ((-$excel[0].ChieuDaiTonKhaDung) / $script:QC) $row.Thieu 'B2 thieu == B5 so cuon thieu'
+}
+
 Write-Output 'PASS KiemKe.B2'

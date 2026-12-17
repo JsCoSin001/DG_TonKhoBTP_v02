@@ -301,12 +301,21 @@ WHERE ls.id IN (SELECT LichSuCat_ID FROM KiemKeKhoChiTiet WHERE LoaiDoiTuong='CH
             return ketQua;
         }
 
-        /// <summary>Như <see cref="TinhKhaDung(long, long)"/> cho một pool; pool có nhóm mâu thuẫn thì khả dụng = 0.</summary>
+        /// <summary>
+        /// Như <see cref="TinhKhaDung(long, long)"/> nhưng xét cờ mâu thuẫn của pool: pool có nhóm mâu thuẫn chuyển lẻ
+        /// không công bố số tồn nên khả dụng = 0 và toàn bộ đặt trước là thiếu (thiếu = đặt trước), khớp B5.
+        /// </summary>
+        internal static (long ThucTe, long DatTruoc, long KhaDung, long Thieu) TinhKhaDung(long thucTe, long datTruoc, bool coMauThuan)
+        {
+            var kq = TinhKhaDung(thucTe, datTruoc);
+            return coMauThuan ? (kq.ThucTe, kq.DatTruoc, 0L, Math.Max(0L, datTruoc)) : kq;
+        }
+
+        /// <summary>Như <see cref="TinhKhaDung(long, long, bool)"/> cho một pool.</summary>
         internal static (long ThucTe, long DatTruoc, long KhaDung, long Thieu) TinhKhaDung(TonPool pool, long datTruoc)
         {
             if (pool == null) throw new ArgumentNullException(nameof(pool));
-            var kq = TinhKhaDung(pool.ThucTe, datTruoc);
-            return pool.CoMauThuan ? (kq.ThucTe, kq.DatTruoc, 0L, kq.Thieu) : kq;
+            return TinhKhaDung(pool.ThucTe, datTruoc, pool.CoMauThuan);
         }
     }
 }

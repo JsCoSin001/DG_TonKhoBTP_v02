@@ -132,11 +132,11 @@ namespace DG_TonKhoBTP_v02.Models.Kho.XuatKho
         public int TonKhaDung => CoMauThuan ? 0 : Math.Max(0, TonThucTe - DatTruoc);
 
         /// <summary>
-        /// Cuộn chẵn: số cuộn đặt trước không được tồn dương đáp ứng (TonKhoCoDau.TinhKhaDung).
-        /// Cuộn lẻ luôn 0.
+        /// Cuộn chẵn: số cuộn đặt trước không được tồn dương đáp ứng (TonKhoCoDau.TinhKhaDung);
+        /// pool có nhóm mâu thuẫn chuyển lẻ thì toàn bộ đặt trước là thiếu (khớp B5). Cuộn lẻ luôn 0.
         /// </summary>
         public int Thieu => LoaiDong == LapKeHoachCatDay_LoaiDong.CuonChan
-            ? (int)DG_TonKhoBTP_v02.Database.Kho.TonKho.TonKhoCoDau.TinhKhaDung(TonThucTe, DatTruoc).Thieu
+            ? (int)DG_TonKhoBTP_v02.Database.Kho.TonKho.TonKhoCoDau.TinhKhaDung(TonThucTe, DatTruoc, CoMauThuan).Thieu
             : 0;
 
         /// <summary>Pool cuộn chẵn có nhóm Lot tồn thô âm (cảnh báo, không tự điều chỉnh).</summary>

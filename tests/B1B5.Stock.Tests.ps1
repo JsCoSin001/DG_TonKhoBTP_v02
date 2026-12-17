@@ -45,6 +45,9 @@ try {
     Invoke-Sql ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'base-schema.sql')))
     Invoke-Sql 'ALTER TABLE DanhSachMaSP ADD COLUMN Ten_KhongDau TEXT;'
     Invoke-Sql ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Migration_B4_20261208.sql')))
+    # B5 doc LoaiNhapKho tu dot kiem ke 2026-12-17: fixture can migration kiem ke (ConfigApp la dieu kien cua migration).
+    Invoke-Sql 'CREATE TABLE IF NOT EXISTS ConfigApp(id INTEGER PRIMARY KEY, Ten TEXT UNIQUE, GiaTri TEXT);'
+    Invoke-Sql ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../database/Migration_KiemKe_20261217.sql')))
     Invoke-Sql ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'stock-fixture.sql')))
     Test-Totals 'T03-A1 take and cut' '300/700/1000/0/300'
     Set-Export LichSuLayCuon $true

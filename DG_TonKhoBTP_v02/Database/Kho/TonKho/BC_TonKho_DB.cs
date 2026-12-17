@@ -24,18 +24,24 @@ namespace DG_TonKhoBTP_v02.Database.Kho.TonKho
         private const string DuplicateConversionSql = @"(SELECT COUNT(*) - COUNT(DISTINCT lc.TonCuonLe_ID)
             FROM LichSuCat lc JOIN TonCuonLe cl ON cl.id=lc.TonCuonLe_ID
             WHERE lc.LoaiNguon='CUON_CHAN' AND cl.TTCuonDay_ID=cd.id)";
-        private const string ConvertedReelCountSql = @"(SELECT COUNT(*) FROM TonCuonLe cl
-            WHERE cl.TTCuonDay_ID=cd.id AND cl.TTThanhPham_ID=tp.id AND cd.SoCuon>0)";
+        // Số cuộn đã chuyển lẻ = COUNT(DISTINCT TonCuonLe_ID) có lịch sử CUON_CHAN (spec kiểm kê 6.2, đặc tả 11/12 TK01),
+        // cùng cách đếm với DuplicateConversionSql và TonKhoCoDau. Giữ cd.SoCuon>0: nguồn SoCuon=0 của dữ liệu cũ
+        // còn liên kết TonCuonLe không bị coi là cuộn nguyên đã chuyển lẻ.
+        private const string ConvertedReelCountSql = @"(SELECT COUNT(DISTINCT lc.TonCuonLe_ID)
+            FROM LichSuCat lc JOIN TonCuonLe cl ON cl.id=lc.TonCuonLe_ID
+            WHERE lc.LoaiNguon='CUON_CHAN' AND cl.TTCuonDay_ID=cd.id AND cl.TTThanhPham_ID=tp.id AND cd.SoCuon>0)";
         private const string HasConversionHistorySql = @"EXISTS(SELECT 1 FROM LichSuCat lc
             WHERE lc.TonCuonLe_ID=cl.id AND lc.LoaiNguon='CUON_CHAN')";
 
         // Thứ tự cột được cố định để phép kiểm thử SQL có thể đối chiếu với database thực tế.
+        // Cột mới (loại phiếu nhập) chỉ thêm ở cuối danh sách.
         private const string WholeSql = @"
 SELECT cd.id, tp.id, tp.DanhSachSP_ID, COALESCE(sp.Ten,''), COALESCE(tp.MaBin,''),
        nk.NgayNhapKho, cd.ChieuDai_1cuon,
        COALESCE(cd.SoCuon,0),
        COALESCE((SELECT SUM(ls.SoLuong) FROM LichSuLayCuon ls WHERE ls.TTCuonDay_ID=cd.id),0),
-       " + ConvertedReelCountSql + @", " + WholeWaitingMetSql + @", " + DuplicateConversionSql + @"
+       " + ConvertedReelCountSql + @", " + WholeWaitingMetSql + @", " + DuplicateConversionSql + @",
+       nk.LoaiNhapKho
 FROM TTCuonDay cd
 JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
 JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID
@@ -227,11 +233,30 @@ WHERE tp.NhapKho=1 AND tp.Temp=0
             }, ct);
         }
 
+        // Ẩn/hiện theo NHÓM tồn chẵn (SP + Lot + quy cách) để phiếu kiểm kê âm không bị ẩn riêng khỏi nguồn dương
+        // của chính nhóm đó (chi tiết cộng lại luôn bằng tổng nhóm). Cuộn lẻ và dòng không có nguồn xét từng dòng.
         private static IEnumerable<BCTonKho_DongTon> FilterRows(IEnumerable<BCTonKho_DongTon> rows, bool gomHetTon)
         {
-            return rows.Where(x => gomHetTon || x.LaBatThuong ||
-                ((decimal)x.SoLuong * x.ChieuDaiConLai.GetValueOrDefault() + x.ChieuDaiLuuKho > 0));
+            var list = rows.ToList();
+            if (gomHetTon) return list;
+            var nhomHien = new HashSet<(long SanPhamId, string KhoaLot, long ChieuDai)>(list
+                .Where(LaDongNhomChan)
+                .GroupBy(KhoaNhomChan)
+                .Where(g => g.Any(x => x.LaBatThuong) || g.Sum(MetTongTon) > 0)
+                .Select(g => g.Key));
+            return list.Where(x => LaDongNhomChan(x)
+                ? nhomHien.Contains(KhoaNhomChan(x))
+                : x.LaBatThuong || MetTongTon(x) > 0);
         }
+
+        private static bool LaDongNhomChan(BCTonKho_DongTon x) =>
+            x.Kieu == BCTonKho_KieuDong.CuonChan && x.TTCuonDayId.HasValue;
+
+        private static (long SanPhamId, string KhoaLot, long ChieuDai) KhoaNhomChan(BCTonKho_DongTon x) =>
+            (x.SanPhamId, x.KhoaLot, x.ChieuDaiConLai.GetValueOrDefault());
+
+        private static decimal MetTongTon(BCTonKho_DongTon x) =>
+            (decimal)x.SoLuong * x.ChieuDaiConLai.GetValueOrDefault() + x.ChieuDaiLuuKho;
 
         private static List<BCTonKho_DongTon> ReadSelected(SQLiteConnection conn, SQLiteTransaction tx,
             BCTonKho_LoaiTimKiem loai, long? id, string giaTri, CancellationToken ct)
@@ -277,20 +302,25 @@ WHERE tp.NhapKho=1 AND tp.Temp=0
                 {
                     ct.ThrowIfCancellationRequested();
                     long imported = Number(rd, 7), taken = Number(rd, 8), converted = Number(rd, 9);
+                    // Số cuộn giữ dấu: phiếu KIEM_KE âm góp số âm vào nhóm (spec kiểm kê 6.2).
                     var item = new BCTonKho_DongTon {
                         TTCuonDayId = Number(rd, 0), TTThanhPhamId = Number(rd, 1), SanPhamId = productId,
                         TenSanPham = String(rd, 3), MaBinGoc = String(rd, 4), MaHienThi = String(rd, 4),
                         NgayNhap = String(rd, 5), Kieu = BCTonKho_KieuDong.CuonChan,
                         SoLuong = imported - taken - converted, ChieuDaiBanDau = NullableInt(rd, 6),
                         ChieuDaiConLai = NullableInt(rd, 6), DonViDatCho = "cuộn",
-                        ChieuDaiLuuKho = Convert.ToDecimal(rd[10]) };
+                        ChieuDaiLuuKho = Convert.ToDecimal(rd[10]),
+                        KhoaLot = TonKhoCoDau.LayKhoaLot(String(rd, 4)),
+                        LaNguonKiemKe = string.Equals(String(rd, 12), "KIEM_KE", StringComparison.Ordinal) };
                     if (Number(rd, 11) > 0) item.DanhDauLoi("Một cuộn có nhiều lịch sử chuyển lẻ");
-                    if (imported < 0 || taken < 0 || converted < 0 || item.SoLuong < 0)
+                    // Số âm của phiếu kiểm kê là hợp lệ; nguồn thường âm vẫn là lỗi.
+                    if (taken < 0 || converted < 0 || (!item.LaNguonKiemKe && (imported < 0 || item.SoLuong < 0)))
                         item.DanhDauLoi("Số cuộn nhập/lấy/chuyển không hợp lệ");
                     if (!item.ChieuDaiConLai.HasValue || item.ChieuDaiConLai <= 0)
                         item.DanhDauLoi("Thiếu chiều dài cuộn chẵn hợp lệ");
                     rows.Add(item);
                 }
+            DanhDauNhomTonChan(conn, tx, productId, rows);
             using (var cmd = Make(conn, tx, PartialSql, ("@productId", productId)))
             using (var rd = cmd.ExecuteReader())
                 while (rd.Read())
@@ -350,6 +380,60 @@ WHERE tp.NhapKho=1 AND tp.Temp=0
                     rows.Add(orphan);
                 }
             return rows;
+        }
+
+        // Đánh dấu theo nhóm SP + Lot + quy cách sau khi đọc nguồn chẵn của một sản phẩm (spec kiểm kê 6.2, 6.5):
+        // - nhóm mâu thuẫn chuyển lẻ (theo TonKhoCoDau): không công bố số tồn (số cuộn từng nguồn = 0) và báo mâu thuẫn;
+        // - nhóm có tổng số cuộn có dấu < 0: báo "Tồn thô âm" cho cả nhóm, vẫn hiện số âm thật;
+        // - pool SP + quy cách âm hoặc có mâu thuẫn: tồn nguồn không tính vào khả dụng (cùng quy tắc pool B2).
+        private static void DanhDauNhomTonChan(SQLiteConnection conn, SQLiteTransaction tx, long productId,
+            List<BCTonKho_DongTon> rows)
+        {
+            var nhomTon = TonKhoCoDau.DocNhomTonChan(conn, tx, productId);
+            var mauThuan = NhomMauThuan(nhomTon);
+            var poolKhongKhaDung = PoolKhongKhaDung(nhomTon);
+            foreach (var nhom in rows.Where(LaDongNhomChan).GroupBy(KhoaNhomChan))
+            {
+                if (mauThuan.TryGetValue(nhom.Key, out var lyDo))
+                {
+                    foreach (var row in nhom)
+                    {
+                        row.SoLuong = 0;
+                        row.DanhDauLoi(lyDo);
+                    }
+                    continue;
+                }
+                long tong = nhom.Sum(x => x.SoLuong);
+                if (tong >= 0) continue;
+                string tonAm = string.Format(CultureInfo.InvariantCulture,
+                    "Tồn thô âm: nhóm Lot {0} quy cách {1} m còn {2} cuộn", nhom.Key.KhoaLot, nhom.Key.ChieuDai, tong);
+                foreach (var row in nhom) row.DanhDauLoi(tonAm);
+            }
+            foreach (var row in rows.Where(LaDongNhomChan))
+                row.KhongTinhKhaDung = poolKhongKhaDung.Contains((row.SanPhamId, row.ChieuDaiConLai.GetValueOrDefault()));
+        }
+
+        // Nhóm mâu thuẫn chuyển lẻ do TonKhoCoDau phát hiện, khóa (SP, Lot, quy cách), kèm lý do.
+        private static Dictionary<(long SanPhamId, string KhoaLot, long ChieuDai), string> NhomMauThuan(
+            IEnumerable<TonKhoCoDau.NhomTonChan> nhomTon)
+        {
+            var ketQua = new Dictionary<(long SanPhamId, string KhoaLot, long ChieuDai), string>();
+            foreach (var n in nhomTon.Where(x => x.MauThuanChuyenLe))
+            {
+                var khoa = (n.SanPhamId, n.Lot, n.ChieuDai);
+                string lyDo = string.Format(CultureInfo.InvariantCulture,
+                    "Mâu thuẫn chuyển lẻ: nhóm Lot {0} quy cách {1} m có {2} reel liên kết nguồn chẵn nhưng {3} reel có lịch sử cắt từ cuộn chẵn; không công bố số tồn",
+                    n.Lot, n.ChieuDai, n.SoReelLienKet, n.DaChuyenLe);
+                ketQua[khoa] = ketQua.TryGetValue(khoa, out var cu) ? cu + "; " + lyDo : lyDo;
+            }
+            return ketQua;
+        }
+
+        // Pool SP + quy cách không có tồn khả dụng: tổng có dấu âm hoặc có nhóm mâu thuẫn (TonKhoCoDau.TinhKhaDung).
+        private static HashSet<(long SanPhamId, long ChieuDai)> PoolKhongKhaDung(IEnumerable<TonKhoCoDau.NhomTonChan> nhomTon)
+        {
+            return new HashSet<(long SanPhamId, long ChieuDai)>(TonKhoCoDau.TinhPoolTheoQuyCach(nhomTon)
+                .Where(p => p.Value.CoMauThuan || p.Value.ThucTe < 0).Select(p => p.Key));
         }
 
         private static void ApplyReservations(SQLiteConnection conn, SQLiteTransaction tx, long productId,
@@ -435,6 +519,10 @@ WHERE tp.NhapKho=1 AND tp.Temp=0
             using (var tx = conn.BeginTransaction(true))
             {
                 DB_Base.RequireExportSchema(conn, tx);
+                // Nhóm tồn chẵn có dấu (SP + Lot + quy cách) đọc trong cùng snapshot: dòng gộp quy cách = pool B2.
+                var nhomTon = TonKhoCoDau.DocNhomTonChan(conn, tx, null);
+                var nhomMauThuan = NhomMauThuan(nhomTon);
+                var poolTheoQuyCach = TonKhoCoDau.TinhPoolTheoQuyCach(nhomTon);
                 const string sqlCuon = @"
 SELECT sp.id, COALESCE(sp.Ten_KhongDau,''), COALESCE(sp.Ma,''), COALESCE(sp.DonVi,''),
        cd.id, cd.SoCuon, cd.ChieuDai_1cuon,
@@ -442,7 +530,8 @@ SELECT sp.id, COALESCE(sp.Ten_KhongDau,''), COALESCE(sp.Ma,''), COALESCE(sp.DonV
        COALESCE((SELECT SUM(ls.SoLuong) FROM LichSuLayCuon ls
                  WHERE ls.TTCuonDay_ID=cd.id),0),
        " + ConvertedReelCountSql + @",
-       COALESCE(nk.NgayNhapKho,''), " + WholeWaitingMetSql + @", " + DuplicateConversionSql + @"
+       COALESCE(nk.NgayNhapKho,''), " + WholeWaitingMetSql + @", " + DuplicateConversionSql + @",
+       nk.LoaiNhapKho
 FROM TTCuonDay cd
 JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID
 JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID
@@ -476,11 +565,15 @@ ORDER BY cd.id;";
                         }
                         dong.TTCuonDayIds.Add(cdId);
                         long con = soCuon - daLay - daChuyenLe;
-                        if (rd.IsDBNull(5) || soCuon < 0 || daLay < 0 || chieuDai <= 0 || con < 0)
+                        // Số âm của phiếu điều chỉnh kiểm kê là hợp lệ, không cảnh báo như nguồn nhập lỗi.
+                        bool laKiemKe = string.Equals(String(rd, 13), "KIEM_KE", StringComparison.Ordinal);
+                        if (rd.IsDBNull(5) || daLay < 0 || chieuDai <= 0 || (!laKiemKe && (soCuon < 0 || con < 0)))
                             dong.ThemCanhBao($"TTCuonDay #{cdId}: nhập {soCuon}, lấy {daLay}, chuyển lẻ {daChuyenLe}, chiều dài {chieuDai}; cần đối soát nguồn.");
                         // Tích SoCuon * ChieuDaiMoiCuon được tính tại Model, không ghi trực tiếp số mét.
-                        // Giữ giá trị âm và cảnh báo để nhất quán với tìm kiếm; không dùng làm lượng cấp phát.
-                        long soCuonGop = chieuDai > 0 ? con : 0;
+                        // Giữ giá trị có dấu để nhất quán với tìm kiếm; không dùng làm lượng cấp phát.
+                        // Nhóm mâu thuẫn chuyển lẻ không công bố số tồn (góp 0), cảnh báo ở dòng gộp.
+                        bool mauThuan = nhomMauThuan.ContainsKey((spId, TonKhoCoDau.LayKhoaLot(String(rd, 7)), chieuDai));
+                        long soCuonGop = chieuDai > 0 && !mauThuan ? con : 0;
                         decimal luuKho = Convert.ToDecimal(rd[11]);
                         dong.ChieuDaiLuuKho += luuKho;
                         if (Number(rd, 12) > 0)
@@ -495,6 +588,15 @@ ORDER BY cd.id;";
                             SoCuonDaLay = daLay, SoCuonChuyenLe = daChuyenLe, SoCuonGop = soCuonGop
                         });
                     }
+
+                // Cảnh báo theo nhóm Lot của pool (tồn thô âm, mâu thuẫn chuyển lẻ, nguồn thường âm);
+                // pool âm hoặc mâu thuẫn thì không có tồn khả dụng.
+                foreach (var muc in cuonTheoQuyCach)
+                {
+                    if (!poolTheoQuyCach.TryGetValue(muc.Key, out var pool)) continue;
+                    foreach (string canhBao in pool.CanhBao) muc.Value.ThemCanhBao(canhBao);
+                    muc.Value.KhongTinhKhaDung = pool.CoMauThuan || pool.ThucTe < 0;
+                }
 
                 const string sqlLe = @"
 SELECT cl.id, sp.id, COALESCE(sp.Ten_KhongDau,''), COALESCE(sp.Ma,''),

@@ -13,6 +13,8 @@ $db = $assembly.GetType('DG_TonKhoBTP_v02.Database.Kho.TonKho.BC_TonKho_DB', $tr
 $schema = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'fixtures/execution-edit/base-schema.sql'))
 $b4 = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "../database/Migration_B4_20261208.sql"))
 $seed = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'UC_BCTonKho.Acceptance.seed.sql'))
+# B5 doc LoaiNhapKho tu dot kiem ke 2026-12-17: fixture can migration kiem ke (ConfigApp la dieu kien cua migration).
+$kiemKe = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../database/Migration_KiemKe_20261217.sql'))
 
 function Assert-Equal($Actual, $Expected, [string]$Label) {
     if ($Actual -cne $Expected) { throw "$Label expected [$Expected], got [$Actual]" }
@@ -37,7 +39,9 @@ function Test-Fixture([string]$Name, [scriptblock]$Run) {
         Invoke-FixtureSql "$schema
 ALTER TABLE DanhSachMaSP ADD COLUMN Ten_KhongDau TEXT;
 $b4
-$seed"
+CREATE TABLE IF NOT EXISTS ConfigApp(id INTEGER PRIMARY KEY, Ten TEXT UNIQUE, GiaTri TEXT);"
+        Invoke-FixtureSql $kiemKe
+        Invoke-FixtureSql $seed
         & $Run
         Write-Output "PASS $Name"
     } catch {

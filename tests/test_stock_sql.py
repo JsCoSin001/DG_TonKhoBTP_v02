@@ -22,6 +22,9 @@ def fixture():
     c.executescript((HERE/'base-schema.sql').read_text())
     c.execute('ALTER TABLE DanhSachMaSP ADD COLUMN Ten_KhongDau TEXT')
     c.executescript((HERE/'Migration_B4_20261208.sql').read_text())
+    # B5 reads LoaiNhapKho (kiem ke 2026-12-17): apply the kiem ke migration; ConfigApp is its precondition.
+    c.execute('CREATE TABLE IF NOT EXISTS ConfigApp(id INTEGER PRIMARY KEY, Ten TEXT UNIQUE, GiaTri TEXT)')
+    c.executescript((HERE.parent/'database'/'Migration_KiemKe_20261217.sql').read_text(encoding='utf-8-sig'))
     c.executescript((HERE/'stock-fixture.sql').read_text())
     return c
 

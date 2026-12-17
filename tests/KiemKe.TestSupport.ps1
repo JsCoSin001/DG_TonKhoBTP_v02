@@ -160,10 +160,12 @@ function Add-LayNguyen([long]$PhieuId, [long]$SoLuong) {
 }
 
 # Mot cuon le (TonCuonLe) lien ket nguon chan cua phieu; -CoLichSu them LichSuCat LoaiNguon='CUON_CHAN' (chuyen le hop le).
-function Add-ChuyenLe([long]$PhieuId, [switch]$CoLichSu) {
+# -TtThanhPhamId (khac 0) ghi de TTThanhPham_ID cua reel de dung du lieu lineage hong (reel lech TTThanhPham voi nguon).
+function Add-ChuyenLe([long]$PhieuId, [switch]$CoLichSu, [long]$TtThanhPhamId = 0) {
     $cdId = Get-KKCuonDayId $PhieuId
     $row = Invoke-KKScalar 'SELECT nk.TTThanhPham_ID || char(31) || cd.ChieuDai_1cuon || char(31) || tp.DanhSachSP_ID FROM TTCuonDay cd JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID WHERE cd.id=@cd' @{ '@cd' = $cdId }
     $parts = $row.Split([char]31); $tpId = [long]$parts[0]; $quyCach = [long]$parts[1]; $sp = [long]$parts[2]
+    if ($TtThanhPhamId -ne 0) { $tpId = $TtThanhPhamId }
     $leId = Get-KKNextId 'TonCuonLe'
     $null = Invoke-KKScalar 'INSERT INTO TonCuonLe(id,MaCuon,TTThanhPham_ID,TTCuonDay_ID,SoDau,SoCuoi) VALUES(@id,@ma,@tp,@cd,0,@qc)' @{
         '@id' = $leId; '@ma' = "KK-LE-$leId"; '@tp' = $tpId; '@cd' = $cdId; '@qc' = $quyCach - 1 }

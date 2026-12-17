@@ -63,11 +63,13 @@ function Get-KhaDungPool($Pool, [long]$DatTruoc) {
 # Oracle doc lap: ton chan co dau cua (SP, quy cach) theo cong thuc spec 6.2, viet bang IN-subquery.
 function Get-OracleTon([long]$SpId, [long]$QuyCach) {
     $nguon = "SELECT cd.id FROM TTCuonDay cd JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID WHERE tp.DanhSachSP_ID=$SpId AND cd.ChieuDai_1cuon=$QuyCach AND cd.SoDau IS NULL AND cd.SoCuoi IS NULL AND tp.NhapKho=1 AND tp.Temp=0"
+    # Reel chi tinh khi dung ca nguon (TTCuonDay) lan TTThanhPham cua nguon (quy uoc BC_TonKho_DB.ConvertedReelCountSql).
+    $nguonCap = $nguon.Replace('SELECT cd.id FROM', "SELECT cd.id || ':' || tp.id FROM")
     return [long](Invoke-Oracle @"
 SELECT (SELECT COALESCE(SUM(SoCuon),0) FROM TTCuonDay WHERE id IN ($nguon))
      - (SELECT COALESCE(SUM(SoLuong),0) FROM LichSuLayCuon WHERE TTCuonDay_ID IN ($nguon))
      - (SELECT COUNT(DISTINCT lc.TonCuonLe_ID) FROM LichSuCat lc JOIN TonCuonLe cl ON cl.id=lc.TonCuonLe_ID
-        WHERE lc.LoaiNguon='CUON_CHAN' AND cl.TTCuonDay_ID IN ($nguon AND cd.SoCuon>0))
+        WHERE lc.LoaiNguon='CUON_CHAN' AND (cl.TTCuonDay_ID || ':' || cl.TTThanhPham_ID) IN ($nguonCap AND cd.SoCuon>0))
 "@)
 }
 
@@ -185,6 +187,28 @@ Invoke-Case 'TC4b_mau_thuan_chuyen_le_khong_cong_bo' {
     Assert-Equal (Get-P $nhom[0] 'MauThuanChuyenLe') $false 'TC4b het mau thuan'
     Assert-Equal (Get-P $nhom[0] 'Ton') (Get-OracleTon 9006 200) 'TC4b Ton == oracle sau sua'
     Assert-Equal (Get-P $nhom[0] 'Ton') 33 'TC4b Ton sau sua'
+}
+
+Invoke-Case 'TC4c_reel_lech_TTThanhPham_khong_tinh_khong_mau_thuan' {
+    $a = Add-NhomChan -SpId 9009 -MaBin 'E1-900001/1-01-00' -QuyCach 200 -SoCuon 10
+    $null = Add-NhomChan -SpId 9009 -MaBin 'E1-900001/2-01-00' -QuyCach 200 -SoCuon 5
+    $tpKhac = [long](Get-KKTpId 'E1-900001/2-01-00')
+    $null = Add-ChuyenLe $a -CoLichSu
+    $null = Add-ChuyenLe $a -CoLichSu
+    # Hai reel tro nguon chan cua Bin 1 nhung TTThanhPham_ID la Bin 2 (lineage hong): mot co, mot khong co lich su.
+    $null = Add-ChuyenLe $a -TtThanhPhamId $tpKhac
+    $null = Add-ChuyenLe $a -CoLichSu -TtThanhPhamId $tpKhac
+    $lech = [long](Invoke-Oracle 'SELECT COUNT(*) FROM TonCuonLe cl JOIN TTCuonDay cd ON cd.id=cl.TTCuonDay_ID JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID WHERE nk.TTThanhPham_ID<>cl.TTThanhPham_ID AND cl.MaCuon LIKE ''KK-LE-%''')
+    Assert-Equal $lech 2 'TC4c oracle reel lech'
+    $dung = [long](Invoke-Oracle 'SELECT COUNT(*) FROM TonCuonLe cl JOIN TTCuonDay cd ON cd.id=cl.TTCuonDay_ID JOIN TTNhapKhoTP nk ON nk.id=cd.ThongTinNhapKho_ID JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID WHERE tp.DanhSachSP_ID=9009 AND cl.TTThanhPham_ID=tp.id AND cd.SoCuon>0')
+    $nhom = Read-Nhom 9009
+    Assert-Equal $nhom.Count 1 'TC4c so nhom'
+    Assert-Equal (Get-P $nhom[0] 'SoReelLienKet') $dung 'TC4c SoReelLienKet == oracle (khong tinh reel lech)'
+    Assert-Equal (Get-P $nhom[0] 'SoReelLienKet') 2 'TC4c SoReelLienKet'
+    Assert-Equal (Get-P $nhom[0] 'DaChuyenLe') 2 'TC4c DaChuyenLe'
+    Assert-Equal (Get-P $nhom[0] 'MauThuanChuyenLe') $false 'TC4c khong mau thuan gia'
+    Assert-Equal (Get-P $nhom[0] 'Ton') (Get-OracleTon 9009 200) 'TC4c Ton == oracle'
+    Assert-Equal (Get-P $nhom[0] 'Ton') 13 'TC4c Ton'
 }
 
 Invoke-Case 'Nhom_am_hien_so_am_that' {

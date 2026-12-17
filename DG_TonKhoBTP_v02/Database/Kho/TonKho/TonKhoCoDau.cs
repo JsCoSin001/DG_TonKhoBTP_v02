@@ -59,7 +59,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.TonKho
             public long DaLay { get; set; }
             /// <summary>Số reel liên kết nguồn chẵn có lịch sử LichSuCat loại CUON_CHAN (đếm phân biệt).</summary>
             public long DaChuyenLe { get; set; }
-            /// <summary>Số reel (TonCuonLe) liên kết nguồn chẵn có SoCuon &gt; 0 của nhóm.</summary>
+            /// <summary>Số reel (TonCuonLe) liên kết nguồn chẵn có SoCuon &gt; 0 của nhóm (reel phải cùng TTThanhPham với nguồn).</summary>
             public long SoReelLienKet { get; set; }
             /// <summary>Có nguồn số cuộn âm thuộc phiếu không phải KIEM_KE (dữ liệu lỗi, cần cảnh báo).</summary>
             public bool CoNguonThuongAm { get; set; }
@@ -100,12 +100,14 @@ FROM (
     JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID
     LEFT JOIN (SELECT TTCuonDay_ID, SUM(SoLuong) AS SoLuong
                FROM LichSuLayCuon GROUP BY TTCuonDay_ID) ls ON ls.TTCuonDay_ID=cd.id
-    LEFT JOIN (SELECT cl.TTCuonDay_ID, COUNT(*) AS SoReel,
+    LEFT JOIN (SELECT cl.TTCuonDay_ID, cl.TTThanhPham_ID, COUNT(*) AS SoReel,
                       SUM(CASE WHEN h.TonCuonLe_ID IS NOT NULL THEN 1 ELSE 0 END) AS DaChuyenLe
                FROM TonCuonLe cl
                LEFT JOIN (SELECT DISTINCT TonCuonLe_ID FROM LichSuCat WHERE LoaiNguon='CUON_CHAN') h
                       ON h.TonCuonLe_ID=cl.id
-               GROUP BY cl.TTCuonDay_ID) re ON re.TTCuonDay_ID=cd.id
+               GROUP BY cl.TTCuonDay_ID, cl.TTThanhPham_ID) re
+           -- Cùng quy ước BC_TonKho_DB.ConvertedReelCountSql: reel phải trỏ đúng nguồn VÀ đúng TTThanhPham của nguồn.
+           ON re.TTCuonDay_ID=cd.id AND re.TTThanhPham_ID=tp.id
     WHERE tp.NhapKho=1 AND tp.Temp=0 AND cd.SoDau IS NULL AND cd.SoCuoi IS NULL
       AND (@SanPhamId IS NULL OR tp.DanhSachSP_ID=@SanPhamId)
 ) g

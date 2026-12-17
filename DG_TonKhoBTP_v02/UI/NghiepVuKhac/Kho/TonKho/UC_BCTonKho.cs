@@ -62,7 +62,9 @@ namespace DG_TonKhoBTP_v02.UI
             {
                 DisplayColumn = "GiaTri",
                 SelectedTextBehavior = ComboBoxSelectedTextBehavior.FillDisplayText,
-                DebounceMs = 400
+                DebounceMs = 400,
+                // Gợi ý tồn kho TP cũng tính tồn để lọc: đang kiểm kê kho thì không truy vấn (spec kiểm kê D5).
+                CanSearch = _ => !KiemKeKhoGuard.ChanNeuKiemKe()
             };
             _tonKhoSearchHelper.ItemSelected += OnTonKhoItemSelected;
             _tonKhoSearchHelper.Cleared += OnTonKhoCleared;
@@ -95,6 +97,7 @@ namespace DG_TonKhoBTP_v02.UI
 
         private async void OnTonKhoItemSelected(DataRowView row)
         {
+            if (KiemKeKhoGuard.ChanNeuKiemKe()) return;
             if (row == null) return;
             _tonKhoSelection = new BCTonKho_GoiY
             {
@@ -107,6 +110,7 @@ namespace DG_TonKhoBTP_v02.UI
 
         private async void OnTonKhoFilterChanged(object sender, EventArgs e)
         {
+            if (KiemKeKhoGuard.ChanNeuKiemKe()) return;
             CancelTonKhoRequest();
             if (_tonKhoSelection != null)
                 await ReloadTonKhoAsync();

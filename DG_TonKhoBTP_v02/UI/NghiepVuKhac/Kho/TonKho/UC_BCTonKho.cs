@@ -64,13 +64,25 @@ namespace DG_TonKhoBTP_v02.UI
                 SelectedTextBehavior = ComboBoxSelectedTextBehavior.FillDisplayText,
                 DebounceMs = 400,
                 // Gợi ý tồn kho TP cũng tính tồn để lọc: đang kiểm kê kho thì không truy vấn (spec kiểm kê D5).
-                CanSearch = _ => !KiemKeKhoGuard.ChanNeuKiemKe()
+                // Chỉ đọc cờ một lần cho mỗi lần gõ (ký tự đầu); các phím sau dùng kết quả đã nhớ, không đọc DB
+                // và không hiện lại thông báo. Chọn mục / đổi bộ lọc vẫn đọc cờ mới (xem OnTonKhoItemSelected).
+                CanSearch = _ => !TonKhoDangBiChanKiemKe()
             };
             _tonKhoSearchHelper.ItemSelected += OnTonKhoItemSelected;
             _tonKhoSearchHelper.Cleared += OnTonKhoCleared;
             btnTimKiem.TextUpdate += OnTonKhoTextUpdate;
             cbxKieuTon.CheckedChanged += OnTonKhoFilterChanged;
             Disposed += OnTonKhoDisposed;
+        }
+
+        // null = chưa kiểm cờ cho lần gõ hiện tại; true/false = kết quả của lần kiểm cờ ở ký tự đầu.
+        private bool? _tonKhoBiChanKiemKe;
+
+        private bool TonKhoDangBiChanKiemKe()
+        {
+            if (_tonKhoBiChanKiemKe == null)
+                _tonKhoBiChanKiemKe = KiemKeKhoGuard.ChanNeuKiemKe();
+            return _tonKhoBiChanKiemKe == true;
         }
 
         private void CancelTonKhoRequest()
@@ -90,6 +102,7 @@ namespace DG_TonKhoBTP_v02.UI
 
         private void OnTonKhoCleared()
         {
+            _tonKhoBiChanKiemKe = null; // ô tìm kiếm trống: lần gõ sau kiểm cờ lại
             _tonKhoSelection = null;
             CancelTonKhoRequest();
             if (_showingInventory) ClearTonKhoGrid();
@@ -97,6 +110,7 @@ namespace DG_TonKhoBTP_v02.UI
 
         private async void OnTonKhoItemSelected(DataRowView row)
         {
+            _tonKhoBiChanKiemKe = null; // chọn mục là thao tác mới: lần gõ sau kiểm cờ lại
             if (KiemKeKhoGuard.ChanNeuKiemKe()) return;
             if (row == null) return;
             _tonKhoSelection = new BCTonKho_GoiY
@@ -110,6 +124,7 @@ namespace DG_TonKhoBTP_v02.UI
 
         private async void OnTonKhoFilterChanged(object sender, EventArgs e)
         {
+            _tonKhoBiChanKiemKe = null; // đổi bộ lọc là thao tác mới: kiểm cờ lại
             if (KiemKeKhoGuard.ChanNeuKiemKe()) return;
             CancelTonKhoRequest();
             if (_tonKhoSelection != null)
@@ -700,6 +715,7 @@ namespace DG_TonKhoBTP_v02.UI
             {
                 CancelTonKhoRequest();
                 _tonKhoSelection = null;
+                _tonKhoBiChanKiemKe = null; // Reset(notifyCleared: false) bên dưới không bắn Cleared: tự đặt lại bộ nhớ cờ
                 // Giữ bảng hiện tại trong lúc tải báo cáo hoặc xuất Excel.
                 _tonKhoSearchHelper?.Reset(notifyCleared: false);
                 version = _tonKhoVersion;

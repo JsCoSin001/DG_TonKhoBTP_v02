@@ -447,7 +447,9 @@ Invoke-Case 'B5_o_tim_kiem_Ton_kho_TP_bi_chan' {
         Assert-Equal (Get-DbHash) $hash0 'Hash DB khong doi sau cac thao tac bi chan'
 
         # Co tat: goi y va chon nap ton nhu truoc, khong qua HienThongBao.
+        # Ket qua doc co duoc nho den khi o tim kiem tro ve trong (Cleared), nen mo phong "lan go moi" truoc khi doc co tat.
         Set-KiemKeFlag $false
+        $null = $uc.GetType().GetMethod('OnTonKhoCleared', $script:IF).Invoke($uc, @())
         $before = $calls.Count
         $alerts = Invoke-UiCoBatHopThoai { $null = $mGoiY.Invoke($helper, @()) } { $combo.Items.Count -gt 0 } 5000
         Assert-True ($combo.Items.Count -gt 0) "Co tat: phai co goi y (hop thoai: $($alerts -join '|'))"
@@ -455,6 +457,69 @@ Invoke-Case 'B5_o_tim_kiem_Ton_kho_TP_bi_chan' {
         Assert-Equal ($calls.Count - $before) 0 'Co tat: khong bi chan'
         Assert-True (& $daNap) "Co tat: chon goi y nap bang ton (hop thoai: $($alerts -join '|'))"
         Assert-True ($null -ne $fSel.GetValue($uc)) 'Co tat: giu lua chon ton kho'
+    } finally {
+        $hostForm.Dispose()
+        [Threading.SynchronizationContext]::SetSynchronizationContext($oldCtx)
+        Restore-HienThongBao
+    }
+}
+
+Invoke-Case 'B5_o_tim_kiem_chi_doc_co_mot_lan_moi_lan_go' {
+    # Moi lan go (tu luc o trong toi luc xoa trang / chon muc) chi doc co o ky tu dau: co bat thi thong bao dung 1 lan,
+    # cac phim sau im lang, khong doc lai DB; chon muc va doi bo loc van doc co moi.
+    Invoke-EESql 'ALTER TABLE DanhSachMaSP ADD COLUMN Ten_KhongDau TEXT;'
+    $null = Add-NhomChan -SpId 9602 -MaBin 'E1-L9602/1-01-00' -QuyCach 200 -SoCuon 3
+    $tenSp = 'SP kiem ke 9602'
+    $calls = Set-GhiNhanThongBao
+    $oldCtx = [Threading.SynchronizationContext]::Current
+    [Threading.SynchronizationContext]::SetSynchronizationContext([Windows.Forms.WindowsFormsSynchronizationContext]::new())
+    $hostForm = New-HostForm
+    try {
+        Set-KiemKeFlag $true
+        $uc = [Activator]::CreateInstance((Get-KKType 'DG_TonKhoBTP_v02.UI.UC_BCTonKho'))
+        $uc.Dock = [Windows.Forms.DockStyle]::Fill
+        $hostForm.Controls.Add($uc)
+        $null = Invoke-UiCoBatHopThoai { $hostForm.Show() }
+        $grid = Get-Field $uc 'grvShowBaoCao'
+        $combo = Get-Field $uc 'btnTimKiem'
+        $helper = Get-Field $uc '_tonKhoSearchHelper'
+        $mGoiY = $helper.GetType().GetMethod('RefreshSuggestions', $script:IF)
+        $mChon = $uc.GetType().GetMethod('OnTonKhoItemSelected', $script:IF)
+        $mXoa = $uc.GetType().GetMethod('OnTonKhoCleared', $script:IF)
+        $dt = New-Object Data.DataTable
+        $null = $dt.Columns.Add('Loai', [int]); $null = $dt.Columns.Add('Id', [long]); $null = $dt.Columns.Add('GiaTri', [string])
+        $null = $dt.Rows.Add(2, [DBNull]::Value, $tenSp)
+        $dong = $dt.DefaultView[0]
+        $combo.Text = $tenSp
+
+        # 1. Co bat: nhieu phim lien tiep -> thong bao dung mot lan, khong co goi y.
+        $before = $calls.Count
+        foreach ($i in 1..3) { $null = Invoke-UiCoBatHopThoai { $null = $mGoiY.Invoke($helper, @()) } { $false } 700 }
+        Assert-Equal ($calls.Count - $before) 1 'Co bat: 3 phim lien tiep chi thong bao mot lan'
+        Assert-Equal $combo.Items.Count 0 'Co bat: khong co goi y'
+
+        # 2. Co tat giua chung (o van dang go): van giu ket qua cua ky tu dau -> im lang, khong doc lai co.
+        Set-KiemKeFlag $false
+        $null = Invoke-UiCoBatHopThoai { $null = $mGoiY.Invoke($helper, @()) } { $false } 700
+        Assert-Equal ($calls.Count - $before) 1 'Tat co giua chung: phim sau khong thong bao them'
+        Assert-Equal $combo.Items.Count 0 'Tat co giua chung: van khong co goi y (chua kiem lai co)'
+
+        # 3. O tim kiem tro ve trong (Cleared) -> lan go sau doc co moi: co tat thi co goi y.
+        $null = $mXoa.Invoke($uc, @())
+        $combo.Text = $tenSp
+        $null = Invoke-UiCoBatHopThoai { $null = $mGoiY.Invoke($helper, @()) } { $combo.Items.Count -gt 0 } 5000
+        Assert-True ($combo.Items.Count -gt 0) 'Sau khi xoa trang: co tat thi co goi y'
+        Assert-Equal ($calls.Count - $before) 1 'Sau khi xoa trang, co tat: khong thong bao'
+
+        # 4. Bat co giua chung: phim sau van dung ket qua da nho (khong doc lai), nhung CHON MUC doc co moi va bi chan.
+        Set-KiemKeFlag $true
+        $hash0 = Get-DbHash   # sau lan ghi co cuoi cung; tu day khong thao tac nao duoc phep ghi DB
+        $null = Invoke-UiCoBatHopThoai { $null = $mGoiY.Invoke($helper, @()) } { $false } 700
+        Assert-Equal ($calls.Count - $before) 1 'Bat co giua chung: phim sau khong thong bao (da nho ket qua)'
+        $alerts = Invoke-UiCoBatHopThoai { $null = $mChon.Invoke($uc, [object[]]@($dong)) } { $grid.Columns.Contains('Button_ExcelMoi') } 1500
+        Assert-Equal ($calls.Count - $before) 2 'Chon muc khi co bat: doc co moi va thong bao mot lan'
+        Assert-True (-not $grid.Columns.Contains('Button_ExcelMoi')) 'Chon muc khi co bat: khong nap bang ton'
+        Assert-Equal (Get-DbHash) $hash0 'Hash DB khong doi'
     } finally {
         $hostForm.Dispose()
         [Threading.SynchronizationContext]::SetSynchronizationContext($oldCtx)
@@ -481,9 +546,12 @@ Invoke-Case 'UC_BCTonKho_va_UC_NhapKho_vi_tri_tinh' -NoFixture {
         Assert-True ($ui -match ("(?s)private (async )?void " + $h + "\(object sender, EventArgs e\)\s*\{\s*if \(KiemKeKhoGuard\.ChanNeuKiemKe\(\)\) return;")) "$h phai chan o cau lenh dau tien"
     }
     # O tim kiem nhom "Ton kho TP": chon goi y, doi cbxKieuTon va lay goi y deu chan.
-    Assert-True ($ui -match '(?s)private async void OnTonKhoItemSelected\(DataRowView row\)\s*\{\s*if \(KiemKeKhoGuard\.ChanNeuKiemKe\(\)\) return;') 'OnTonKhoItemSelected phai chan o cau lenh dau tien'
-    Assert-True ($ui -match '(?s)private async void OnTonKhoFilterChanged\(object sender, EventArgs e\)\s*\{\s*if \(KiemKeKhoGuard\.ChanNeuKiemKe\(\)\) return;') 'OnTonKhoFilterChanged phai chan o cau lenh dau tien'
-    Assert-True ($ui -match 'CanSearch = _ => !KiemKeKhoGuard\.ChanNeuKiemKe\(\)') 'Goi y ton kho (_tonKhoSearchHelper.CanSearch) phai chan khi co bat'
+    # Hai ham nay dat lai bo nho co (_tonKhoBiChanKiemKe = null) roi doc co moi: dong chan van la lenh kiem tra dau tien sau do.
+    Assert-True ($ui -match '(?s)private async void OnTonKhoItemSelected\(DataRowView row\)\s*\{\s*_tonKhoBiChanKiemKe = null;[^\n]*\n\s*if \(KiemKeKhoGuard\.ChanNeuKiemKe\(\)\) return;') 'OnTonKhoItemSelected phai dat lai bo nho co roi chan'
+    Assert-True ($ui -match '(?s)private async void OnTonKhoFilterChanged\(object sender, EventArgs e\)\s*\{\s*_tonKhoBiChanKiemKe = null;[^\n]*\n\s*if \(KiemKeKhoGuard\.ChanNeuKiemKe\(\)\) return;') 'OnTonKhoFilterChanged phai dat lai bo nho co roi chan'
+    Assert-True ($ui -match 'CanSearch = _ => !TonKhoDangBiChanKiemKe\(\)') 'Goi y ton kho (_tonKhoSearchHelper.CanSearch) phai chan khi co bat'
+    Assert-True ($ui -match '(?s)private bool TonKhoDangBiChanKiemKe\(\)\s*\{\s*if \(_tonKhoBiChanKiemKe == null\)\s*_tonKhoBiChanKiemKe = KiemKeKhoGuard\.ChanNeuKiemKe\(\);') 'TonKhoDangBiChanKiemKe chi doc co khi chua co ket qua nho'
+    Assert-True ($ui -match '(?s)private void OnTonKhoCleared\(\)\s*\{\s*_tonKhoBiChanKiemKe = null;') 'OnTonKhoCleared phai dat lai bo nho co'
     foreach ($h in @('btnTonDong_Click', 'btnBCSX_Click')) {
         $b = [regex]::Match($ui, ("(?s)private async void " + $h + "\(object sender, EventArgs e\)\s*\{.*?\n        \}")).Value
         Assert-True ($b -ne '' -and -not $b.Contains('ChanNeuKiemKe')) "$h (NVL Dong/BTP) khong duoc chan"

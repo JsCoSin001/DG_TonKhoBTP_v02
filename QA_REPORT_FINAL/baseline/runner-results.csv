@@ -1,0 +1,5 @@
+﻿"Name","Status","ExitCode","Command","Note"
+"test_stock_sql.py","NONZERO",,"""C:\Users\NK-Group\AppData\Local\Microsoft\WindowsApps\python.exe"" D:\Personal_Project\DG_TonKhoBTP_v02_Main\tests\test_stock_sql.py","Inspect failure and classify ENV/TEST/PRODUCT."
+"test_rc01_sql.py","NONZERO",,"""C:\Users\NK-Group\AppData\Local\Microsoft\WindowsApps\python.exe"" D:\Personal_Project\DG_TonKhoBTP_v02_Main\tests\test_rc01_sql.py","Inspect failure and classify ENV/TEST/PRODUCT."
+"build","NONZERO",,"""C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe"" D:\Personal_Project\DG_TonKhoBTP_v02_Main\DG_TonKhoBTP_v02.sln /restore /p:RestorePackagesConfig=true /t:Rebuild /p:Configuration=Debug ""/p:Platform=Any CPU"" /m /nologo","Inspect failure and classify ENV/TEST/PRODUCT."
+"CSharpSuite","BLOCKED",,"","Fresh Debug build failed or expected assembly missing. Never use previous executable."

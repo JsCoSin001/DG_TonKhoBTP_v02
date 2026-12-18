@@ -1,0 +1,14 @@
+﻿System.InvalidOperationException: Kế hoạch còn đặt trước cho TonCuonLe #303, nhưng không tìm thấy nguồn hợp lệ cho sản phẩm #3.
+   at DG_TonKhoBTP_v02.Database.Kho.TonKho.BC_TonKho_DB.ApplyReservations(SQLiteConnection conn, SQLiteTransaction tx, Int64 productId, List`1 rows, CancellationToken ct) in D:\Personal_Project\DG_TonKhoBTP_v02_Main\DG_TonKhoBTP_v02\Database\Kho\TonKho\BC_TonKho_DB.cs:line 411
+   at DG_TonKhoBTP_v02.Database.Kho.TonKho.BC_TonKho_DB.ReadSelected(SQLiteConnection conn, SQLiteTransaction tx, BCTonKho_LoaiTimKiem loai, Nullable`1 id, String giaTri, CancellationToken ct) in D:\Personal_Project\DG_TonKhoBTP_v02_Main\DG_TonKhoBTP_v02\Database\Kho\TonKho\BC_TonKho_DB.cs:line 254
+   at DG_TonKhoBTP_v02.Database.Kho.TonKho.BC_TonKho_DB.<>c__DisplayClass14_0.<LayChiTietTonAsync>b__0() in D:\Personal_Project\DG_TonKhoBTP_v02_Main\DG_TonKhoBTP_v02\Database\Kho\TonKho\BC_TonKho_DB.cs:line 217
+   at System.Threading.Tasks.Task`1.InnerInvoke()
+   at System.Threading.Tasks.Task.Execute()
+--- End of stack trace from previous location where exception was thrown ---
+   at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw()
+   at System.Runtime.CompilerServices.TaskAwaiter.HandleNonSuccessAndDebuggerNotification(Task task)
+   at System.Runtime.CompilerServices.TaskAwaiter.GetResult()
+   at InventoryAcceptance.Await(Task task, Boolean pump)
+   at InventoryAcceptance.Detail(Int32 mode, Nullable`1 id, String name, Boolean all, CancellationToken ct)
+   at InventoryAcceptance.<>c.<Main>b__37_46()
+   at InventoryAcceptance.Test(String id, String title, String expected, Func`1 action, Boolean corrupt)

@@ -1,0 +1,13 @@
+﻿System.InvalidOperationException: Value Dispose() cannot be called while doing CreateHandle().
+   at System.Windows.Forms.Control.Dispose(Boolean disposing)
+   at System.ComponentModel.Component.Dispose()
+   at System.Windows.Forms.Control.Dispose(Boolean disposing)
+   at System.ComponentModel.Component.Dispose()
+   at System.Windows.Forms.Control.Dispose(Boolean disposing)
+   at DG_TonKhoBTP_v02.UI.UC_BCTonKho.Dispose(Boolean disposing) in D:\Personal_Project\DG_TonKhoBTP_v02_Main\DG_TonKhoBTP_v02\UI\NghiepVuKhac\Kho\TonKho\UC_BCTonKho.Designer.cs:line 20
+   at System.ComponentModel.Component.Dispose()
+   at System.Windows.Forms.Control.Dispose(Boolean disposing)
+   at System.Windows.Forms.Form.Dispose(Boolean disposing)
+   at System.ComponentModel.Component.Dispose()
+   at InventoryAcceptance.<>c.<UiTests>b__39_19()
+   at InventoryAcceptance.Test(String id, String title, String expected, Func`1 action, Boolean corrupt)

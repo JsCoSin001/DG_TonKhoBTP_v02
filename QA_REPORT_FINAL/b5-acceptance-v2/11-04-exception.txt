@@ -1,0 +1,7 @@
+﻿System.ArgumentOutOfRangeException: Index was out of range. Must be non-negative and less than the size of the collection.
+Parameter name: index
+   at System.Collections.ArrayList.get_Item(Int32 index)
+   at System.Windows.Forms.DataGridViewRowCollection.SharedRow(Int32 rowIndex)
+   at System.Windows.Forms.DataGridViewRowCollection.get_Item(Int32 index)
+   at InventoryAcceptance.<>c.<UiTests>b__39_21()
+   at InventoryAcceptance.Test(String id, String title, String expected, Func`1 action, Boolean corrupt)

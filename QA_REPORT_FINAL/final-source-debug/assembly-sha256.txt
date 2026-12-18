@@ -1,0 +1,8 @@
+﻿
+
+Algorithm : SHA256
+Hash      : 42A4DD9B7BA2658EBCE08F0DF4F08434FF1A90BB27C9CA23C0F72355E12FDA98
+Path      : D:\Personal_Project\DG_TonKhoBTP_v02_Main\DG_TonKhoBTP_v02\bin\Debug\DG_TonKhoBTP_v02.exe
+
+
+

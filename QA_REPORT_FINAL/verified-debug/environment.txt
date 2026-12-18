@@ -1,0 +1,5 @@
+﻿UTC=2026-12-12T04:59:00.0461208Z OS=Microsoft Windows NT 10.0.26300.0 PS=5.1.26100.10248 x64=True Source=D:\Personal_Project\DG_TonKhoBTP_v02_Main
+php=D:\php-8.4.25-Win32-vs17-x64\php.exe
+python=C:\Users\NK-Group\AppData\Local\Microsoft\WindowsApps\python.exe
+nuget=NOT_FOUND
+msbuild=NOT_FOUND

@@ -1,0 +1,5 @@
+﻿System.IO.FileNotFoundException: Configured snapshot required
+File name: 'D:\Personal_Project\DG_TonKhoBTP_v02_Main\QA_REPORT_FINAL\b5-acceptance\configured-snapshot.db'
+   at InventoryAcceptance.UseRealSnapshot()
+   at InventoryAcceptance.<>c.<UiTests>b__38_19()
+   at InventoryAcceptance.Test(String id, String title, String expected, Func`1 action, Boolean corrupt)

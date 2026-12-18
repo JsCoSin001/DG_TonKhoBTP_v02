@@ -15,6 +15,15 @@ function Assert-Equal($Actual, $Expected, [string]$Message) {
     if ("$Actual" -cne "$Expected") { throw "ASSERT: $Message expected [$Expected], got [$Actual]" }
 }
 function Assert-True($Cond, [string]$Message) { if (-not $Cond) { throw "ASSERT: $Message" } }
+# Kiem tra ly do bi chan trong $r.Loi. File chi dung ASCII nen mau dung '.' thay cho ky tu co dau:
+#   $script:LoiKhaDung = "kha dung khong du", $script:LoiHetTon = "het ton kho", $script:LoiMauThuan = "mau thuan".
+function Assert-LyDo($Result, [string]$Pattern, [string]$Message) {
+    Assert-True ("$($Result.Loi)" -match $Pattern) "$Message (ly do thuc te: [$($Result.Loi)])"
+}
+$script:LoiKhaDung = 'kh. d.ng kh.ng ..'
+$script:LoiHetTon = 'h.t t.n kho'
+$script:LoiMauThuan = 'm.u thu.n'
+$script:LoiCuonHet = '\(HET\)'
 
 function Invoke-Db([string]$Method, [object[]]$Arguments) {
     try { return , $script:DbT.GetMethod($Method).Invoke($null, $Arguments) }
@@ -165,6 +174,7 @@ Invoke-Case 'TC10_sua_giam_ke_hoach_dang_thieu_van_luu_duoc' {
     Assert-Equal (Get-SoLuongKeHoach 'KH-A') 75 'TC10 so luong sau sua giam'
     $r = Edit-SoLuong 'KH-A' 90
     Assert-True (-not $r.ThanhCong) 'TC10 sua tang 75->90 phai bi chan'
+    Assert-LyDo $r $script:LoiKhaDung 'TC10 sua tang 75->90 bi chan vi khong du kha dung'
     Assert-Equal (Get-SoLuongKeHoach 'KH-A') 75 'TC10 sua tang bi chan khong doi du lieu'
     # Ke hoach khac cung pool: khong con kha dung -> bi chan; ke hoach cu khong bi tu sua/huy.
     $row = @(Find-Chan $sp)[0]
@@ -172,6 +182,7 @@ Invoke-Case 'TC10_sua_giam_ke_hoach_dang_thieu_van_luu_duoc' {
     $row.SoLuongCanLay = 1
     $r = Save-Rows 'KH-B' $null $row
     Assert-True (-not $r.ThanhCong) 'TC10 ke hoach moi khong duoc lay tu pool dang thieu'
+    Assert-LyDo $r $script:LoiKhaDung 'TC10 ke hoach moi bi chan vi pool khong con kha dung'
     Assert-Equal (Invoke-KKScalar 'SELECT COUNT(*) FROM KeHoach WHERE MaKeHoach=''KH-B''') 0 'TC10 ke hoach moi rollback'
     Assert-Equal (Get-SoLuongKeHoach 'KH-A') 75 'TC10 ke hoach cu giu nguyen khi luu ke hoach khac'
     # Xoa dong cua ke hoach dang thieu khong bi chan.
@@ -200,6 +211,7 @@ Invoke-Case 'TC10_cuon_HET_khong_cap_phat_moi' {
     $row.ChieuDai1Cuon = 60; $row.ChuoiChieuDaiCat = '10'; $row.TenSP = Get-TenSp $sp
     $r = Save-Rows 'KH-HET' $null $row
     Assert-True (-not $r.ThanhCong) 'TC10 khong cap phat moi tu cuon HET'
+    Assert-LyDo $r $script:LoiCuonHet 'TC10 bi chan vi cuon da HET'
     Assert-Equal (Invoke-KKScalar 'SELECT COUNT(*) FROM KeHoachCatNhom WHERE TonCuonLe_ID IN (9601,9602)') 0 'TC10 khong ghi nhom cat cho cuon HET'
 }
 
@@ -213,6 +225,8 @@ Invoke-Case 'TC10_kiem_tra_lai_trong_giao_dich_khi_luu' {
     $null = Add-PhieuKiemKe -TtThanhPhamId (Get-KKTpId $bin) -QuyCach $script:QC -SoCuon -5
     $r = Save-Rows 'KH-C' $null $row
     Assert-True (-not $r.ThanhCong) 'TC10 luu sau khi co phieu KIEM_KE -5 phai bi chan'
+    # Phieu KIEM_KE doi phien ban du lieu: lan luu dau bi chan vi du lieu da cu (phai reload), chua toi buoc kiem kha dung.
+    Assert-LyDo $r 'reload' 'TC10 luu sau KIEM_KE -5 bi chan vi du lieu da cu (can reload)'
     Assert-Equal (Invoke-KKScalar 'SELECT COUNT(*) FROM KeHoach WHERE MaKeHoach=''KH-C''') 0 'TC10 khong ghi ke hoach'
     # Lam moi ton tren luoi: thay 65; giu 68 van vuot kha dung -> chan; 65 -> luu duoc.
     $list = [Activator]::CreateInstance([Collections.Generic.List`1].MakeGenericType($script:RowT))
@@ -259,6 +273,7 @@ Invoke-Case 'Nhom_am_khong_tu_dieu_chinh' {
     Assert-True $r.ThanhCong "Nhom am sua giam 2->1: $($r.Loi)"
     $r = Edit-SoLuong 'KH-AM' 3
     Assert-True (-not $r.ThanhCong) 'Nhom am sua tang bi chan'
+    Assert-LyDo $r $script:LoiHetTon 'Nhom am sua tang bi chan vi het ton kho'
     Assert-Equal (Get-SoLuongKeHoach 'KH-AM') 1 'Nhom am so luong sau cung'
 }
 
@@ -278,6 +293,7 @@ Invoke-Case 'Mau_thuan_chuyen_le_chan_cam_ket_moi' {
     $row.SoLuongCanLay = 1
     $r = Save-Rows 'KH-MT' $null $row
     Assert-True (-not $r.ThanhCong) 'Mau thuan: luu cam ket moi bi chan'
+    Assert-LyDo $r $script:LoiMauThuan 'Mau thuan: bi chan vi ton dang mau thuan chuyen le'
 }
 
 Invoke-Case 'Pool_co_nhom_mau_thuan_thieu_bang_dat_truoc_khop_B5' {

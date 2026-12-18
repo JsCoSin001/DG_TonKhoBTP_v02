@@ -661,6 +661,8 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
             }
 
             var quycachs = new Dictionary<long, List<(long Id, int Length, int Quantity, int Done, int ValidDone, int Exported, bool Valid)>>();
+            // LƯU Ý: điều kiện ValidLink bên dưới phải GIỐNG HỆT điều kiện WHERE trong LaySoKienThieuLayNguyen
+            // (số kiện lấy nguyên thiếu sau kiểm kê). Sửa một nơi thì sửa nơi kia, nếu không "Thiếu" và tiến độ sẽ lệch nhau.
             using (var cmd = new SQLiteCommand(@"
                 WITH TakeHistory AS (
                     SELECT ls.*, CASE WHEN ls.KeHoachHang_ID=h.id AND ls.SoLuong>0
@@ -2436,6 +2438,7 @@ namespace DG_TonKhoBTP_v02.Database.Kho.XuatKho
         // Số kiện lấy nguyên thiếu theo dòng quy cách của kế hoạch: lịch sử lấy nguyên hợp lệ (cùng điều kiện ValidLink
         // của truy vấn tiến độ trong LayKeHoachTheoMa), chưa xuất kho (FlgXuatKho=0), kết quả kiểm kê hiệu lực = 0.
         // Không có kết quả kiểm kê lấy nguyên nào thì không đọc gì thêm.
+        // LƯU Ý: điều kiện WHERE của SQL bên dưới (trừ "ls.FlgXuatKho=0") phải GIỐNG HỆT ValidLink trong LayKeHoachTheoMa.
         private static Dictionary<long, int> LaySoKienThieuLayNguyen(SQLiteConnection conn, long planId,
             IReadOnlyDictionary<(LoaiLichSuXuat Loai, long Id), KetQuaKiemKeHieuLuc> ketQuaKiemKe)
         {

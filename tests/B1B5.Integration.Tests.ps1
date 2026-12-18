@@ -68,6 +68,9 @@ ALTER TABLE KeHoachHang ADD COLUMN GhiChu TEXT;
 ALTER TABLE KeHoachHang ADD COLUMN DateInsert TEXT;
 INSERT INTO DanhSachMaSP(id,Ten,Ma,Ten_KhongDau,KieuSP) VALUES(2,'RC01 integration','RC01-INTEGRATION','RC01 integration','TP');
 '@
+    # B1 ghi LoaiNhapKho tu dot kiem ke 2026-12-17: fixture can migration kiem ke (ConfigApp la dieu kien cua migration).
+    Invoke-EESql 'CREATE TABLE IF NOT EXISTS ConfigApp(id INTEGER PRIMARY KEY, Ten TEXT UNIQUE, GiaTri TEXT);'
+    Invoke-EESql ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../database/Migration_KiemKe_20261217.sql')))
     $reel=New-Object DG_TonKhoBTP_v02.Models.ThongTinCuonDay -Property @{SoCuon=1;TongChieuDai=500;SoDau=0;soCuoi=500;TTLo_ID=1}
     $receipts=[DG_TonKhoBTP_v02.Database.ChatLuong.NhapKho_DB]
     $receipt=$receipts::TaoTonDau('QA-RC01/1-01-00',2,$reel,'worker')

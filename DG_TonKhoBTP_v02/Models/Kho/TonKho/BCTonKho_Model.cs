@@ -40,6 +40,12 @@ namespace DG_TonKhoBTP_v02.Models.Kho.TonKho
         // Thông tin để phân bổ đặt chỗ theo ngày nhập, không hiển thị trong grid.
         public string NgayNhap { get; set; } = string.Empty;
         public string TrangThai { get; set; } = string.Empty;
+        // Khóa Lot của nguồn cuộn chẵn (TonKhoCoDau.LayKhoaLot trên mã Bin): nhóm SP + Lot + quy cách.
+        public string KhoaLot { get; set; } = string.Empty;
+        // Nguồn thuộc phiếu điều chỉnh kiểm kê (LoaiNhapKho = KIEM_KE): số cuộn âm là hợp lệ.
+        public bool LaNguonKiemKe { get; set; }
+        // Pool SP + quy cách có tồn thô âm hoặc mâu thuẫn chuyển lẻ: tồn nguồn không tính vào khả dụng.
+        public bool KhongTinhKhaDung { get; set; }
         public void DanhDauLoi(string reason)
         {
             LaBatThuong = true;
@@ -66,7 +72,8 @@ namespace DG_TonKhoBTP_v02.Models.Kho.TonKho
                 SoDau = SoDau,
                 SoCuoi = SoCuoi,
                 ChieuDaiLuuKho = ChieuDaiLuuKho,
-                ChieuDaiTonDatTruoc = cuonChan ? DatCho * chieuDai : DatCho
+                ChieuDaiTonDatTruoc = cuonChan ? DatCho * chieuDai : DatCho,
+                KhongTinhKhaDung = KhongTinhKhaDung
             };
             if (LaBatThuong) dong.ThemCanhBao(LyDoBatThuong);
             return dong;
@@ -95,6 +102,8 @@ namespace DG_TonKhoBTP_v02.Models.Kho.TonKho
         public string MaBin { get; set; } = string.Empty;
         public long SoCuon { get; set; }
         public decimal SoMet { get; set; }
+        // Số cuộn đặt trước dự kiến phân bổ FIFO vào các nguồn dương của Bin.
+        public decimal DatTruocDuKien { get; set; }
     }
 
     internal sealed class BCTonKho_DatTruocKeHoach
@@ -176,18 +185,43 @@ namespace DG_TonKhoBTP_v02.Models.Kho.TonKho
         public IReadOnlyList<BCTonKho_DatTruocKeHoach> DatTruoc => _datTruoc;
         public IReadOnlyList<BCTonKho_DoanDatTruoc> DoanDatTruoc => _doanDatTruoc;
 
-        public IReadOnlyList<BCTonKho_LotGop> LotGop => _nguon
-            .Where(x => x.SoCuonGop > 0 && x.MaBin.Length > 0)
-            .GroupBy(x => x.MaBin, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(x =>
+        public IReadOnlyList<BCTonKho_LotGop> LotGop => TinhLotGop(0m, false).Lot
+            .OrderBy(x => x.MaBin, StringComparer.OrdinalIgnoreCase).ToList();
+
+        /// <summary>
+        /// Phép tính LOT góp duy nhất (bảng và Frm_ChiTietTonKho): cộng có dấu theo mã Bin (phiếu kiểm kê âm trừ vào
+        /// Bin của nó), bỏ Bin có tổng 0, để tổng các LOT bằng đúng số cuộn của dòng. Đặt trước (số cuộn) phân bổ FIFO
+        /// theo ngày nhập rồi id nguồn, CHỈ vào nguồn dương. Thứ tự LOT theo nguồn FIFO đầu tiên của Bin.
+        /// <paramref name="kemMaTrong"/>: giữ cả nguồn chưa có mã Bin (nhóm mã rỗng).
+        /// </summary>
+        internal (IReadOnlyList<BCTonKho_LotGop> Lot, decimal ChuaPhanBo) TinhLotGop(decimal soCuonDatTruoc, bool kemMaTrong)
+        {
+            var nguonFifo = _nguon
+                .Where(x => kemMaTrong || x.MaBin.Length > 0)
+                .OrderBy(x => x.NgayNhapKho ?? string.Empty, StringComparer.Ordinal)
+                .ThenBy(x => x.TTCuonDayId)
+                .ToList();
+            decimal choPhanBo = Math.Max(soCuonDatTruoc, 0m);
+            var theoNguon = new Dictionary<BCTonKho_NguonTon, decimal>();
+            foreach (var nguon in nguonFifo)
             {
-                long soCuon = x.Sum(nguon => nguon.SoCuonGop);
-                return new BCTonKho_LotGop
+                decimal duKien = Math.Min(choPhanBo, Math.Max(nguon.SoCuonGop, 0));
+                theoNguon[nguon] = duKien;
+                choPhanBo -= duKien;
+            }
+            var lot = nguonFifo
+                .GroupBy(x => x.MaBin ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .Select(x =>
                 {
-                    MaBin = x.Key, SoCuon = soCuon, SoMet = (decimal)soCuon * _chieuDaiMoiCuon
-                };
-            }).ToList();
+                    long soCuon = x.Sum(nguon => nguon.SoCuonGop);
+                    return new BCTonKho_LotGop
+                    {
+                        MaBin = x.Key, SoCuon = soCuon, SoMet = (decimal)soCuon * _chieuDaiMoiCuon,
+                        DatTruocDuKien = x.Sum(nguon => theoNguon[nguon])
+                    };
+                }).Where(x => x.SoCuon != 0).ToList();
+            return (lot, choPhanBo);
+        }
 
         internal void ThemLanCat(BCTonKho_LanCat lanCat) => _lichSuCat.Add(lanCat);
         internal void ThemLanLayCuon(BCTonKho_LanLayCuon lanLay) => _lichSuLayCuon.Add(lanLay);
@@ -231,7 +265,11 @@ namespace DG_TonKhoBTP_v02.Models.Kho.TonKho
         public decimal ChieuDaiLuuKho { get; set; }
         public decimal ChieuDaiTongTon => ChieuDaiTonThucTe + ChieuDaiLuuKho;
         public decimal ChieuDaiTonDatTruoc { get; set; }
-        public decimal ChieuDaiTonKhaDung => ChieuDaiTonThucTe - ChieuDaiTonDatTruoc;
+        // Pool SP + quy cách có tồn thô âm hoặc mâu thuẫn chuyển lẻ: không có tồn khả dụng (spec kiểm kê 6.2, 6.5).
+        public bool KhongTinhKhaDung { get; set; }
+        // Khả dụng = tồn nguồn − đặt trước; pool âm/mâu thuẫn thì tồn nguồn coi là 0. Giá trị âm chỉ còn là
+        // phần đặt trước chưa có tồn đáp ứng (chênh lệch cảnh báo), không phải "tồn âm khả dụng".
+        public decimal ChieuDaiTonKhaDung => (KhongTinhKhaDung ? 0m : ChieuDaiTonThucTe) - ChieuDaiTonDatTruoc;
         public long? SoDau { get; set; }
         public long? SoCuoi { get; set; }
         public string CanhBao { get; private set; } = string.Empty;

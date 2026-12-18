@@ -33,6 +33,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.NhapKho
         public UC_NhapKhoTP()
         {
             InitializeComponent();
+            ThemCotLoaiPhieu();
             InitMaBinSearch();
             InitGridFont();
 
@@ -48,6 +49,22 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.NhapKho
             checkBox1.CheckedChanged += checkBox1_CheckedChanged;
             dtNgay.ValueChanged += dtNgay_ValueChanged;
             cbxMaBin.KeyDown += cbxMaBin_KeyDown;
+        }
+
+        private const string ColLoaiPhieu = "colLoaiPhieu";
+
+        // Cột "Loại phiếu" (Sản xuất / Tồn đầu / Kiểm kê) thêm bằng mã, không sửa Designer.
+        private void ThemCotLoaiPhieu()
+        {
+            if (grvDSNhapKho.Columns.Contains(ColLoaiPhieu)) return;
+            var col = new DataGridViewTextBoxColumn
+            {
+                Name = ColLoaiPhieu,
+                HeaderText = "Loại phiếu",
+                ReadOnly = true,
+                Width = 100
+            };
+            grvDSNhapKho.Columns.Insert(grvDSNhapKho.Columns["ngay"].Index + 1, col);
         }
 
         private void InitMaBinSearch()
@@ -396,6 +413,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.NhapKho
                     row.Cells["id_NhapKho"].Value = idNhapKho;
                     row.Cells["TTThanhPham_ID"].Value = GetDbText(dr, "TTThanhPham_ID");
                     row.Cells["ngay"].Value = GetDbText(dr, "ngay");
+                    row.Cells[ColLoaiPhieu].Value = GetDbText(dr, "loaiPhieu");
                     row.Cells["nguoiLam"].Value = GetDbText(dr, "nguoiLam");
                     row.Cells["tenSP"].Value = GetDbText(dr, "tenSP");
                     row.Cells["soMet"].Value = GetDbText(dr, "soMet");

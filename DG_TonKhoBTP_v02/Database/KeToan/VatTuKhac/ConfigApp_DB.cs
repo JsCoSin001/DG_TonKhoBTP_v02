@@ -9,6 +9,34 @@ namespace DG_TonKhoBTP_v02.Database.KeToan.VatTuKhac
         private const string TEN_NGAY_KHOA_VAT_TU = "NgayKhoa_VatTu";
         private const string TEN_APP_VERSION = "AppVersion";
         private const string DATE_FORMAT = "yyyyMMdd";
+        private const string TEN_KIEM_KE_KHO = "KiemKeKho";
+
+        /// <summary>
+        /// Đọc cờ kiểm kê kho (ConfigApp, Ten='KiemKeKho') — đọc DB mỗi lần gọi, không lưu đệm.
+        /// Chỉ trả true khi GiaTri sau Trim() bằng "true" (không phân biệt hoa thường);
+        /// thiếu dòng, NULL hoặc giá trị khác đều là false. Lỗi DB (vd mất bảng) được ném ra, không nuốt.
+        /// Chỉ lớp giao diện (KiemKeKhoGuard) được gọi hàm này; logic nghiệp vụ *_DB không kiểm tra cờ.
+        /// </summary>
+        internal static bool KiemKeKhoDangBat()
+        {
+            const string sql = @"
+            SELECT GiaTri
+            FROM ConfigApp
+            WHERE Ten = @ten
+            LIMIT 1;";
+
+            using (var conn = DB_Base.OpenConnection())
+            using (var cmd = new SQLiteCommand(sql, conn))
+            {
+                cmd.Parameters.AddWithValue("@ten", TEN_KIEM_KE_KHO);
+                object? giaTri = cmd.ExecuteScalar();
+                if (giaTri == null || giaTri is DBNull)
+                    return false;
+
+                return string.Equals(Convert.ToString(giaTri, CultureInfo.InvariantCulture)?.Trim(), "true",
+                    StringComparison.OrdinalIgnoreCase);
+            }
+        }
 
         public static string? GetAppVersion()
         {

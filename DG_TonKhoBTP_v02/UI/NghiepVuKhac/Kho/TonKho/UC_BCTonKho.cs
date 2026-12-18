@@ -62,13 +62,27 @@ namespace DG_TonKhoBTP_v02.UI
             {
                 DisplayColumn = "GiaTri",
                 SelectedTextBehavior = ComboBoxSelectedTextBehavior.FillDisplayText,
-                DebounceMs = 400
+                DebounceMs = 400,
+                // Gợi ý tồn kho TP cũng tính tồn để lọc: đang kiểm kê kho thì không truy vấn (spec kiểm kê D5).
+                // Chỉ đọc cờ một lần cho mỗi lần gõ (ký tự đầu); các phím sau dùng kết quả đã nhớ, không đọc DB
+                // và không hiện lại thông báo. Chọn mục / đổi bộ lọc vẫn đọc cờ mới (xem OnTonKhoItemSelected).
+                CanSearch = _ => !TonKhoDangBiChanKiemKe()
             };
             _tonKhoSearchHelper.ItemSelected += OnTonKhoItemSelected;
             _tonKhoSearchHelper.Cleared += OnTonKhoCleared;
             btnTimKiem.TextUpdate += OnTonKhoTextUpdate;
             cbxKieuTon.CheckedChanged += OnTonKhoFilterChanged;
             Disposed += OnTonKhoDisposed;
+        }
+
+        // null = chưa kiểm cờ cho lần gõ hiện tại; true/false = kết quả của lần kiểm cờ ở ký tự đầu.
+        private bool? _tonKhoBiChanKiemKe;
+
+        private bool TonKhoDangBiChanKiemKe()
+        {
+            if (_tonKhoBiChanKiemKe == null)
+                _tonKhoBiChanKiemKe = KiemKeKhoGuard.ChanNeuKiemKe();
+            return _tonKhoBiChanKiemKe == true;
         }
 
         private void CancelTonKhoRequest()
@@ -88,6 +102,7 @@ namespace DG_TonKhoBTP_v02.UI
 
         private void OnTonKhoCleared()
         {
+            _tonKhoBiChanKiemKe = null; // ô tìm kiếm trống: lần gõ sau kiểm cờ lại
             _tonKhoSelection = null;
             CancelTonKhoRequest();
             if (_showingInventory) ClearTonKhoGrid();
@@ -95,6 +110,8 @@ namespace DG_TonKhoBTP_v02.UI
 
         private async void OnTonKhoItemSelected(DataRowView row)
         {
+            _tonKhoBiChanKiemKe = null; // chọn mục là thao tác mới: lần gõ sau kiểm cờ lại
+            if (KiemKeKhoGuard.ChanNeuKiemKe()) return;
             if (row == null) return;
             _tonKhoSelection = new BCTonKho_GoiY
             {
@@ -107,6 +124,8 @@ namespace DG_TonKhoBTP_v02.UI
 
         private async void OnTonKhoFilterChanged(object sender, EventArgs e)
         {
+            _tonKhoBiChanKiemKe = null; // đổi bộ lọc là thao tác mới: kiểm cờ lại
+            if (KiemKeKhoGuard.ChanNeuKiemKe()) return;
             CancelTonKhoRequest();
             if (_tonKhoSelection != null)
                 await ReloadTonKhoAsync();
@@ -619,6 +638,8 @@ namespace DG_TonKhoBTP_v02.UI
 
         private void btnTaoBC_Khach_Click(object sender, EventArgs e)
         {
+            if (KiemKeKhoGuard.ChanNeuKiemKe()) return;
+
             FrmWaiting.ShowGifAlert("Cần thêm dữ liệu để thực hiện chức năng này");
 
             return;
@@ -694,6 +715,7 @@ namespace DG_TonKhoBTP_v02.UI
             {
                 CancelTonKhoRequest();
                 _tonKhoSelection = null;
+                _tonKhoBiChanKiemKe = null; // Reset(notifyCleared: false) bên dưới không bắn Cleared: tự đặt lại bộ nhớ cờ
                 // Giữ bảng hiện tại trong lúc tải báo cáo hoặc xuất Excel.
                 _tonKhoSearchHelper?.Reset(notifyCleared: false);
                 version = _tonKhoVersion;
@@ -813,6 +835,8 @@ namespace DG_TonKhoBTP_v02.UI
 
         private async void btnXemTonKho_Click(object sender, EventArgs e)
         {
+            if (KiemKeKhoGuard.ChanNeuKiemKe()) return;
+
             btnXemTonKho.Enabled = false;
 
             try
@@ -826,63 +850,6 @@ namespace DG_TonKhoBTP_v02.UI
             finally
             {
                 if (!IsDisposed) btnXemTonKho.Enabled = true;
-            }
-        }
-
-        private async void btnXemTonKho_Click1(object sender, EventArgs e)
-        {
-            using var dialog = new SaveFileDialog
-            {
-                Title = "Xuất báo cáo tồn kho Excel",
-                Filter = "Excel Workbook (*.xlsx)|*.xlsx",
-                FileName = $"TonKho_DG_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx"
-            };
-
-            if (dialog.ShowDialog() != DialogResult.OK)
-                return;
-
-            string savedPath = dialog.FileName;
-            btnXemTonKho.Enabled = false;
-
-            try
-            {
-                DataTable dtLo = null;
-                DataTable dtCuon = null;
-
-                await WaitingHelper.RunWithWaiting(async () =>
-                {
-                    dtLo = await Task.Run(() => TonKhoExcelReport_DB.LayTonKhoLo());
-                    dtCuon = await Task.Run(() => TonKhoExcelReport_DB.LayTonKhoCuon());
-
-                    bool isEmpty = (dtLo == null || dtLo.Rows.Count == 0)
-                                && (dtCuon == null || dtCuon.Rows.Count == 0);
-
-                    if (isEmpty)
-                    {
-                        dtLo = dtCuon = null;
-                        return;
-                    }
-
-                    await Task.Run(() => TonKhoExcelExporter.ExportToPath(dtLo, dtCuon, savedPath));
-
-                }, "ĐANG XUẤT BÁO CÁO TỒN KHO EXCEL...");
-
-                if (dtLo == null && dtCuon == null)
-                    FrmWaiting.ShowGifAlert("KHÔNG CÓ DỮ LIỆU TỒN KHO ĐỂ XUẤT BÁO CÁO.", "THÔNG BÁO", EnumStore.Icon.Warning);
-                else
-                    FrmWaiting.ShowGifAlert("XUẤT FILE EXCEL THÀNH CÔNG!", "THÔNG BÁO", EnumStore.Icon.Success);
-            }
-            catch (InvalidOperationException ex) // thiếu Mã LOT hoặc lỗi nghiệp vụ
-            {
-                FrmWaiting.ShowGifAlert(ex.Message, "LỖI DỮ LIỆU", EnumStore.Icon.Warning);
-            }
-            catch (Exception ex)
-            {
-                FrmWaiting.ShowGifAlert($"Có lỗi xảy ra: {ex.Message}", "LỖI", EnumStore.Icon.Warning);
-            }
-            finally
-            {
-                btnXemTonKho.Enabled = true;
             }
         }
     }

@@ -111,29 +111,17 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.TonKho
                 ("LOT / Nghiệp vụ", 270), ("Số cuộn", 110), ("Chiều dài 1 cuộn", 140), ("Đặt trước", 160),
                 ("Kế hoạch", 140), ("Người lấy", 130), ("Trạng thái xuất", 130), ("Người xuất", 130), ("Thời gian xuất", 180), ("Ghi chú xuất", 180));
 
-            // FIFO theo nguồn nhập; chỉ sau đó mới gộp các nguồn của cùng một LOT.
-            var sources = dong.ChiTiet!.Nguon
-                .Where(x => x.SoCuonGop > 0)
-                .OrderBy(x => x.NgayNhapKho ?? string.Empty, StringComparer.Ordinal)
-                .ThenBy(x => x.TTCuonDayId)
-                .ToList();
-            decimal choPhanBo = dong.ChieuDaiMoiCuon > 0
+            // Cùng phép tính LOT góp với bảng (BCTonKho_ChiTietDong.TinhLotGop): cộng có dấu theo LOT (phiếu kiểm kê âm
+            // trừ vào LOT của nó), bỏ LOT có tổng 0; đặt trước FIFO theo nguồn nhập, chỉ phân bổ vào nguồn dương.
+            decimal datTruocCuon = dong.ChieuDaiMoiCuon > 0
                 ? dong.ChieuDaiTonDatTruoc / dong.ChieuDaiMoiCuon : 0m;
-            var theoNguon = new Dictionary<long, decimal>();
-            foreach (var source in sources)
-            {
-                decimal duKien = Math.Min(Math.Max(choPhanBo, 0m), Math.Max(source.SoCuonGop, 0));
-                theoNguon[source.TTCuonDayId] = duKien;
-                choPhanBo -= duKien;
-            }
+            var (lots, choPhanBo) = dong.ChiTiet!.TinhLotGop(datTruocCuon, true);
 
-            foreach (var lot in sources.GroupBy(x => x.MaBin ?? string.Empty, StringComparer.OrdinalIgnoreCase))
+            foreach (var lot in lots)
             {
-                long soCuonCon = lot.Sum(x => x.SoCuonGop);
-                decimal daDatTruoc = lot.Sum(x => theoNguon[x.TTCuonDayId]);
-                dgvChiTiet.Rows.Add(lot.Key, So(soCuonCon),
+                dgvChiTiet.Rows.Add(lot.MaBin, So(lot.SoCuon),
                     dong.ChieuDaiMoiCuon > 0 ? So(dong.ChieuDaiMoiCuon) : string.Empty,
-                    daDatTruoc > 0 ? "Dự kiến: " + SoCuon(daDatTruoc) + " cuộn" : string.Empty);
+                    lot.DatTruocDuKien > 0 ? "Dự kiến: " + SoCuon(lot.DatTruocDuKien) + " cuộn" : string.Empty);
             }
 
             foreach (var lan in dong.ChiTiet!.LichSuLayCuon)
@@ -147,7 +135,7 @@ namespace DG_TonKhoBTP_v02.UI.NghiepVuKhac.Kho.TonKho
                     "Chưa phân bổ FIFO: " + SoCuon(choPhanBo) + " cuộn. " +
                     "Nhu cầu vượt nguồn tồn hoặc thiếu bản ghi nguồn. Không tự phân bổ vào LOT cuối.");
             }
-            else if (sources.Count == 0 && dong.ChiTiet!.LichSuLayCuon.Count == 0)
+            else if (lots.Count == 0 && dong.ChiTiet!.LichSuLayCuon.Count == 0)
             {
                 groupBox2.Text = "Chi tiết LOT (không có nguồn đang góp tồn)";
             }

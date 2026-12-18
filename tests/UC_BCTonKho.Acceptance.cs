@@ -24,7 +24,7 @@ using DG_TonKhoBTP_v02.UI.Helper;
 
 public static class InventoryAcceptance
 {
-    static string root, evidence, fixture, schema, seed, migration, selectedCase;
+    static string root, evidence, fixture, schema, seed, migration, kiemKeMigration, selectedCase;
     static Assembly assembly = typeof(UC_BCTonKho).Assembly;
     static BindingFlags inst = BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
     static Type db = assembly.GetType("DG_TonKhoBTP_v02.Database.Kho.TonKho.BC_TonKho_DB",true);
@@ -47,6 +47,8 @@ public static class InventoryAcceptance
         DB_Base.SetDatabasePath(fixture);
         Sql("PRAGMA foreign_keys=ON;BEGIN;"+text+"\nALTER TABLE DanhSachMaSP ADD COLUMN Ten_KhongDau TEXT;\n"+seed+"\nCOMMIT;");
         Sql(migration);
+        // Báo cáo tồn B5 đọc KiemKeKhoChiTiet (Task 6): fixture phải có bảng kiểm kê và ConfigApp như DB thật sau migration kiểm kê.
+        Sql("CREATE TABLE IF NOT EXISTS ConfigApp(id INTEGER PRIMARY KEY, Ten TEXT UNIQUE, GiaTri TEXT);"+kiemKeMigration);
     }
     static object Sql(string sql,bool scalar=false) {
         if(fixture==null || !Path.GetFullPath(fixture).StartsWith(Path.Combine(evidence,"cases")+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
@@ -139,6 +141,7 @@ COMMIT;");
         schema=File.ReadAllText(Path.Combine(root,"tests","fixtures","execution-edit","base-schema.sql"));
         seed=File.ReadAllText(Path.Combine(root,"tests","UC_BCTonKho.Acceptance.seed.sql"));
         migration=File.ReadAllText(Path.Combine(root,"database","Migration_B4_20261208.sql"));
+        kiemKeMigration=File.ReadAllText(Path.Combine(root,"database","Migration_KiemKe_20261217.sql"));
         Application.EnableVisualStyles();
         if(args.Length>1 && args[1]=="interactive") {
             Fresh("interactive");UC_BCTonKho uc;using(var host=Host(out uc)) {
@@ -209,7 +212,7 @@ COMMIT;");
         Test("10-07","Mismatched source link flagged","True",()=>{Sql("UPDATE TonCuonLe SET TTThanhPham_ID=102 WHERE id=301");return Rows(Detail()).Any(x=>N(x,"TonCuonLeId")==301&&Convert.ToBoolean(P(x,"LaBatThuong"))).ToString();});
         Test("10-08","Orphan partial without any import header remains discoverable","1,1",()=>{Sql("DELETE FROM TTNhapKhoTP WHERE id=14");return Rows(Detail(3,303,"")).Count+","+Suggest("QA-DIRECT").Rows.Count;});
         Test("10-09","Generated partial missing conversion history flagged","True",()=>{Sql("DELETE FROM LichSuCat WHERE id=81");return P(Reel(301),"LaBatThuong").ToString();});
-        Test("10-12","Missing conversion history must not silently inflate physical inventory","6,True,True",()=>{Sql("DELETE FROM LichSuCat WHERE id=81");var x=Reel(301);return N(Row(),"SoLuong")+","+P(x,"LaBatThuong")+","+(P(x,"ChieuDaiBanDau")==null);});
+        Test("10-12","Missing conversion history must not silently inflate physical inventory: group is reported as mâu thuẫn, no number published","0,True,True,True,True,True",()=>{Sql("DELETE FROM LichSuCat WHERE id=81");var r=Row();var x=Reel(301);return N(r,"SoLuong")+","+P(r,"LaBatThuong")+","+((string)P(r,"LyDoBatThuong")).Contains("Mâu thuẫn chuyển lẻ")+","+P(r,"KhongTinhKhaDung")+","+P(x,"LaBatThuong")+","+(P(x,"ChieuDaiBanDau")==null);});
         Test("10-13","Direct partial code differing from original Bin flagged","True",()=>{Sql("UPDATE TonCuonLe SET MaCuon='QA-WRONG' WHERE id=303");return P(Reel(),"LaBatThuong").ToString();});
         Test("10-17","Wrong-owner reel is warned consistently and contributes no stock","True,True,0,0,True",()=>{
             Sql("UPDATE TonCuonLe SET TTThanhPham_ID=104 WHERE id=301");
@@ -224,10 +227,6 @@ COMMIT;");
         Test("10-10","Source-less reservation flagged at product scope without assigning it to unrelated Bin","True,False",()=>{Sql("INSERT INTO KeHoachHangQuyCachCuonChan(id,KeHoachHang_ID,ChieuDai1Cuon,SoLuongCuonCanLay) VALUES(49,31,999,1)");
             return Rows(Detail()).Any(x=>N(x,"ChieuDaiConLai")==999&&Convert.ToBoolean(P(x,"LaBatThuong")))+","+Rows(Detail(1,101,"")).Any(x=>N(x,"ChieuDaiConLai")==999);});
         UiTests();
-        Test("13-03","Excel report API and exporter preserve legacy Lo250m Cuon3","250,3,True",()=>{
-            LegacyFixture();var lo=TonKhoExcelReport_DB.LayTonKhoLo();var cuon=TonKhoExcelReport_DB.LayTonKhoCuon();
-            var output=Path.Combine(evidence,"legacy-report.xlsx");TonKhoExcelExporter.ExportToPath(lo,cuon,output);
-            return lo.Rows[0]["Tổng chiều dài tồn"]+","+cuon.Rows[0]["Số cuộn tồn"]+","+ZipText(output,"xl/workbook.xml").Contains("sheet");});
         Test("13-04","Word customer report API and writer retain lot250m","250,True",()=>{
             LegacyFixture();var report=BaoCaoTonKhoLo_DB.LayBaoCaoTonKhoLo();var value=report.Groups[0].Rows[0].HangBan.LoGroups[0].Lots[0].SoM;
             var output=Path.Combine(evidence,"legacy-report.docx");TonKhoLoReportDocxWriter.Write(report,output);

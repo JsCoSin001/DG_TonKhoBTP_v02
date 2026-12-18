@@ -450,6 +450,10 @@ namespace DG_TonKhoBTP_v02.Database.KeToan
 
                         foreach (SelectedKiemKeRow item in rows)
                         {
+                            // Đổi sản phẩm (COALESCE: null là giữ nguyên) của thành phẩm có phiếu bị khóa kiểm kê: chặn.
+                            DG_TonKhoBTP_v02.Database.ChatLuong.NhapKho_DB.ChanNeuDoiNhomTTThanhPham(
+                                conn, tx, item.TTThanhPhamId, item.DanhSachSpId, null);
+
                             cmdUpdate.Parameters["@KhoiLuong"].Value = item.KhoiLuong;
                             cmdUpdate.Parameters["@ChieuDai"].Value = item.ChieuDai;
                             cmdUpdate.Parameters["@DanhSachSP_ID"].Value = item.DanhSachSpId.HasValue

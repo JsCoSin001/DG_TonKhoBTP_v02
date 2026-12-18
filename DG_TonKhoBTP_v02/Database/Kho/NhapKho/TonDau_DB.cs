@@ -105,8 +105,8 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                 P("@SpId", sanPhamId), P("@MaBin", ma), P("@GhiChu", GhiChuNguonTonDau),
                 P("@LucNhap", lucNhap.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))));
             long nhapKhoId = Convert.ToInt64(GiaTriTonDau(conn, tran, @"
-                INSERT INTO TTNhapKhoTP (NgayNhapKho, TTThanhPham_ID, TenSP, TongChieuDai, GhiChu, NguoiLam)
-                VALUES (@Ngay, @TpId, @TenSP, @Tong, '', @NguoiLam);
+                INSERT INTO TTNhapKhoTP (NgayNhapKho, TTThanhPham_ID, TenSP, TongChieuDai, GhiChu, NguoiLam, LoaiNhapKho)
+                VALUES (@Ngay, @TpId, @TenSP, @Tong, '', @NguoiLam, 'TON_DAU');
                 SELECT last_insert_rowid();",
                 P("@Ngay", ngay), P("@TpId", tpId), P("@TenSP", ten),
                 P("@Tong", (long)cuon.SoCuon * cuon.TongChieuDai), P("@NguoiLam", nguoiLam.Trim())));
@@ -157,7 +157,9 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                        cd.TTLo_ID, lo.KichThuoc, cd.GhiChu
                 FROM TTNhapKhoTP nk LEFT JOIN TTCuonDay cd ON cd.ThongTinNhapKho_ID=nk.id
                 LEFT JOIN TTLo lo ON lo.id=cd.TTLo_ID
-                WHERE nk.TTThanhPham_ID=@Id LIMIT 2", P("@Id", lot.TTThanhPhamId));
+                WHERE nk.TTThanhPham_ID=@Id AND nk.LoaiNhapKho='TON_DAU' LIMIT 2", P("@Id", lot.TTThanhPhamId));
+            // Chỉ dựng chi tiết từ phiếu TON_DAU: phiếu KIEM_KE gắn cùng LOT không làm mất điều kiện "đúng một dòng"
+            // và không được coi là cuộn vật lý (spec kiểm kê 2026-12-17 mục 6.3.4).
             if (chiTiet.Rows.Count == 1 && chiTiet.Rows[0]["CuonId"] != DBNull.Value)
             {
                 var row = chiTiet.Rows[0];
@@ -224,11 +226,22 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
             string prefixQr = $"cuontp;{maQr};";
             string prefixTem = TienToTemTonDau(lot.TTThanhPhamId);
             bool maMoHo = CoMaCuonChanMoHo(conn, tran, maQr, sanPhamId);
+            // Phiếu điều chỉnh kiểm kê không phải cuộn vật lý: không mở in tem từ phiếu KIEM_KE (dương hay âm).
             bool coTonChan = !maMoHo && GiaTriTonDau(conn, tran, @"
                 SELECT 1 " + NguonCuonChanCungMa + @"
+                  AND nk.LoaiNhapKho<>'KIEM_KE'
                   AND tp.DanhSachSP_ID=@SpId AND cd.ChieuDai_1cuon=@ChieuDai
                   AND IFNULL(cd.SoCuon,0) > (" + SoCuonChanDaDung + @")
                 LIMIT 1", P("@DoanMa", $"-{maQr}/"), P("@SpId", sanPhamId), P("@ChieuDai", cuon.TongChieuDai)) != null;
+            // Spec kiểm kê 6.3(4): kiểm tra tồn dương theo quy tắc 6.2 — nhóm SP + Lot + quy cách phải còn tồn có dấu > 0
+            // (tính cả phiếu KIEM_KE âm); nhóm mâu thuẫn chuyển lẻ (Ton null) coi như không còn tồn. Giữ thêm điều kiện
+            // theo nguồn ở trên để chỗ nào trước đây bị chặn thì vẫn bị chặn.
+            if (coTonChan)
+            {
+                string khoaLot = DG_TonKhoBTP_v02.Database.Kho.TonKho.TonKhoCoDau.LayKhoaLot(lot.MaBin);
+                coTonChan = DG_TonKhoBTP_v02.Database.Kho.TonKho.TonKhoCoDau.DocNhomTonChan(conn, tran, sanPhamId)
+                    .Any(n => n.Lot == khoaLot && n.ChieuDai == cuon.TongChieuDai && n.Ton.HasValue && n.Ton.Value > 0);
+            }
 
             var tem = new List<NhapKhoTonDauTem>();
             var daDung = new HashSet<int>();
@@ -322,13 +335,13 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
                 P("@TpId", ttThanhPhamId), P("@ChieuDai", chieuDai)));
             if (datTruoc <= 0) return;
 
-            long conLai = Convert.ToInt64(GiaTriTonDau(conn, tran, @"
-                SELECT COALESCE(SUM(MAX(0,IFNULL(cd.SoCuon,0)-(" + SoCuonChanDaDung + @"))),0)
-                FROM TTThanhPham tp JOIN TTNhapKhoTP nk ON nk.TTThanhPham_ID=tp.id
-                JOIN TTCuonDay cd ON cd.ThongTinNhapKho_ID=nk.id
-                WHERE tp.DanhSachSP_ID=(SELECT DanhSachSP_ID FROM TTThanhPham WHERE id=@TpId)
-                  AND tp.NhapKho=1 AND tp.Temp=0 AND cd.SoDau IS NULL AND cd.SoCuoi IS NULL
-                  AND cd.ChieuDai_1cuon=@ChieuDai", P("@TpId", ttThanhPhamId), P("@ChieuDai", chieuDai)));
+            // Tồn còn lại của (sản phẩm, quy cách) theo quy tắc tồn có dấu dùng chung (spec kiểm kê 2026-12-17 mục 6.2):
+            // tổng các nhóm Lot, phiếu KIEM_KE âm làm giảm tồn, không kẹp 0 từng nguồn.
+            long sanPhamId = Convert.ToInt64(GiaTriTonDau(conn, tran,
+                "SELECT DanhSachSP_ID FROM TTThanhPham WHERE id=@TpId", P("@TpId", ttThanhPhamId)));
+            var poolTheoQuyCach = DG_TonKhoBTP_v02.Database.Kho.TonKho.TonKhoCoDau.TinhPoolTheoQuyCach(
+                DG_TonKhoBTP_v02.Database.Kho.TonKho.TonKhoCoDau.DocNhomTonChan(conn, tran, sanPhamId));
+            long conLai = poolTheoQuyCach.TryGetValue((sanPhamId, (long)chieuDai), out var pool) ? pool.ThucTe : 0L;
             if (conLai < datTruoc)
                 throw new InvalidOperationException($"Tồn cuộn chẵn quy cách {chieuDai} m còn {conLai} cuộn, kế hoạch đang giữ {datTruoc} cuộn.");
         }
@@ -336,13 +349,14 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
         private static bool LaPhieuTonDau(SQLiteConnection conn, SQLiteTransaction? tran, long idNhapKho, out bool coQrDaDung)
         {
             coQrDaDung = false;
+            // Phiếu KIEM_KE gắn cùng LOT không phải phiếu tồn đầu và không tính vào điều kiện "đúng một phiếu".
             var rows = BangTonDau(conn, tran, @"
                 SELECT tp.id, tp.MaBin,
-                       (SELECT COUNT(*) FROM TTNhapKhoTP f WHERE f.TTThanhPham_ID=tp.id) AS SoPhieu,
+                       (SELECT COUNT(*) FROM TTNhapKhoTP f WHERE f.TTThanhPham_ID=tp.id AND f.LoaiNhapKho<>'KIEM_KE') AS SoPhieu,
                        (SELECT COUNT(*) FROM TTCuonDay cd WHERE cd.ThongTinNhapKho_ID=nk.id) AS SoDong,
                        EXISTS(SELECT 1 FROM TTCuonDay cd WHERE cd.ThongTinNhapKho_ID=nk.id AND cd.TTCuonDay_CD_ID IS NULL) AS NguonHopLe
                 FROM TTNhapKhoTP nk JOIN TTThanhPham tp ON tp.id=nk.TTThanhPham_ID
-                WHERE nk.id=@Id AND tp.GhiChu=@GhiChu AND tp.NhapKho=1 AND tp.Temp=0",
+                WHERE nk.id=@Id AND nk.LoaiNhapKho<>'KIEM_KE' AND tp.GhiChu=@GhiChu AND tp.NhapKho=1 AND tp.Temp=0",
                 P("@Id", idNhapKho), P("@GhiChu", GhiChuNguonTonDau));
             if (rows.Rows.Count == 0) return false;
             DataRow row = rows.Rows[0];
@@ -359,6 +373,12 @@ namespace DG_TonKhoBTP_v02.Database.ChatLuong
 
         private static void XoaNguonTonDauChuaDung(SQLiteConnection conn, SQLiteTransaction tran, long ttThanhPhamId)
         {
+            // LOT còn phiếu nhập khác (ví dụ phiếu KIEM_KE khác quy cách) thì không xóa nguồn: kiểm tra trực tiếp,
+            // không dựa vào việc database có khai báo khóa ngoại TTNhapKhoTP → TTThanhPham hay không.
+            if (GiaTriTonDau(conn, tran, "SELECT 1 FROM TTNhapKhoTP WHERE TTThanhPham_ID=@Id LIMIT 1", P("@Id", ttThanhPhamId)) != null)
+                throw new InvalidOperationException("Không thể xóa nguồn tồn đầu vì LOT còn phiếu nhập khác (phiếu điều chỉnh kiểm kê). "
+                    + "Muốn thay đổi tồn, hãy lập phiếu điều chỉnh mới.");
+
             // Đã gỡ phiếu và chi tiết. Kiểm tra cả khóa ngoại và liên kết mà sản xuất tra theo cột dữ liệu.
             var refs = BangTonDau(conn, tran, @"
                 SELECT m.name AS Bang, f.""from"" AS Cot, COALESCE(NULLIF(f.""to"",''),'id') AS CotNguon

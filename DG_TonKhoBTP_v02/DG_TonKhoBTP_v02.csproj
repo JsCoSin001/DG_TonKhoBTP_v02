@@ -192,8 +192,8 @@
     <Compile Include="Database\DB_KiemKe.cs" />
     <Compile Include="Database\DB_SanXuat.cs" />
     <Compile Include="Database\DB_XuatNhapKho.cs" />
-    <Compile Include="Database\Kho\TonKho\TonKhoExcelReport_DB.cs" />
     <Compile Include="Database\Kho\TonKho\BC_TonKho_DB.cs" />
+    <Compile Include="Database\Kho\TonKho\TonKhoCoDau.cs" />
     <Compile Include="Database\Kho\XuatKho\CatDay_DB.cs" />
     <Compile Include="Database\Kho\XuatKho\LapKeHoachCatDay_DB.cs" />
     <Compile Include="Database\Kho\XuatKho\XuatKho_DB.cs" />
@@ -573,6 +573,7 @@
       <DependentUpon>GetUserInputValue_Simple.cs</DependentUpon>
     </Compile>
     <Compile Include="UI\Helper\WaitingHelper.cs" />
+    <Compile Include="UI\Helper\KiemKeKhoGuard.cs" />
     <Compile Include="UI\NghiepVuKhac\KeHoach\BanHanhKH_SX.cs">
       <SubType>UserControl</SubType>
     </Compile>

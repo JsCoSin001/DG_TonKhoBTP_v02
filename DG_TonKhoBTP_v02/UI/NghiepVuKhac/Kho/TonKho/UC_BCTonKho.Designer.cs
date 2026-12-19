@@ -65,6 +65,18 @@ namespace DG_TonKhoBTP_v02.UI
             this.panel1 = new System.Windows.Forms.Panel();
             this.panel3 = new System.Windows.Forms.Panel();
             this.panel5 = new System.Windows.Forms.Panel();
+            this.grbxKiemKe = new System.Windows.Forms.GroupBox();
+            this.panel7 = new System.Windows.Forms.Panel();
+            this.tableLayoutPanel7 = new System.Windows.Forms.TableLayoutPanel();
+            this.btnDuyetKK = new System.Windows.Forms.Button();
+            this.btnTimKiemKK = new System.Windows.Forms.Button();
+            this.cbxCheckAll = new System.Windows.Forms.CheckBox();
+            this.tableLayoutPanel6 = new System.Windows.Forms.TableLayoutPanel();
+            this.cbxNguoiKK = new System.Windows.Forms.ComboBox();
+            this.label11 = new System.Windows.Forms.Label();
+            this.cbxKhoaKK = new System.Windows.Forms.CheckBox();
+            this.label10 = new System.Windows.Forms.Label();
+            this.dtDotKiemKe = new System.Windows.Forms.DateTimePicker();
             this.groupBox3 = new System.Windows.Forms.GroupBox();
             this.tableLayoutPanel4 = new System.Windows.Forms.TableLayoutPanel();
             this.dt_KetThuc_TP = new System.Windows.Forms.DateTimePicker();
@@ -94,6 +106,10 @@ namespace DG_TonKhoBTP_v02.UI
             this.panel1.SuspendLayout();
             this.panel3.SuspendLayout();
             this.panel5.SuspendLayout();
+            this.grbxKiemKe.SuspendLayout();
+            this.panel7.SuspendLayout();
+            this.tableLayoutPanel7.SuspendLayout();
+            this.tableLayoutPanel6.SuspendLayout();
             this.groupBox3.SuspendLayout();
             this.tableLayoutPanel4.SuspendLayout();
             this.panel6.SuspendLayout();
@@ -580,7 +596,7 @@ namespace DG_TonKhoBTP_v02.UI
             this.panel1.Dock = System.Windows.Forms.DockStyle.Left;
             this.panel1.Location = new System.Drawing.Point(0, 0);
             this.panel1.Name = "panel1";
-            this.panel1.Size = new System.Drawing.Size(550, 740);
+            this.panel1.Size = new System.Drawing.Size(550, 846);
             this.panel1.TabIndex = 3;
             // 
             // panel3
@@ -591,29 +607,182 @@ namespace DG_TonKhoBTP_v02.UI
             this.panel3.Location = new System.Drawing.Point(0, 226);
             this.panel3.Name = "panel3";
             this.panel3.Padding = new System.Windows.Forms.Padding(0, 10, 0, 0);
-            this.panel3.Size = new System.Drawing.Size(550, 514);
+            this.panel3.Size = new System.Drawing.Size(550, 620);
             this.panel3.TabIndex = 6;
             // 
             // panel5
             // 
+            this.panel5.Controls.Add(this.grbxKiemKe);
             this.panel5.Controls.Add(this.groupBox3);
-            this.panel5.Dock = System.Windows.Forms.DockStyle.Top;
+            this.panel5.Dock = System.Windows.Forms.DockStyle.Fill;
             this.panel5.Location = new System.Drawing.Point(0, 242);
             this.panel5.Name = "panel5";
             this.panel5.Padding = new System.Windows.Forms.Padding(0, 10, 0, 0);
-            this.panel5.Size = new System.Drawing.Size(550, 225);
+            this.panel5.Size = new System.Drawing.Size(550, 378);
             this.panel5.TabIndex = 2;
+            // 
+            // grbxKiemKe
+            // 
+            this.grbxKiemKe.Controls.Add(this.panel7);
+            this.grbxKiemKe.Dock = System.Windows.Forms.DockStyle.Top;
+            this.grbxKiemKe.Font = new System.Drawing.Font("Tahoma", 9.75F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.grbxKiemKe.Location = new System.Drawing.Point(0, 145);
+            this.grbxKiemKe.Name = "grbxKiemKe";
+            this.grbxKiemKe.Size = new System.Drawing.Size(550, 130);
+            this.grbxKiemKe.TabIndex = 1;
+            this.grbxKiemKe.TabStop = false;
+            this.grbxKiemKe.Text = "Kiểm kê";
+            // 
+            // panel7
+            // 
+            this.panel7.Controls.Add(this.tableLayoutPanel7);
+            this.panel7.Controls.Add(this.tableLayoutPanel6);
+            this.panel7.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.panel7.Font = new System.Drawing.Font("Tahoma", 11.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.panel7.Location = new System.Drawing.Point(3, 19);
+            this.panel7.Name = "panel7";
+            this.panel7.Size = new System.Drawing.Size(544, 108);
+            this.panel7.TabIndex = 0;
+            // 
+            // tableLayoutPanel7
+            // 
+            this.tableLayoutPanel7.ColumnCount = 3;
+            this.tableLayoutPanel7.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 33.23864F));
+            this.tableLayoutPanel7.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 66.76136F));
+            this.tableLayoutPanel7.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 188F));
+            this.tableLayoutPanel7.Controls.Add(this.btnDuyetKK, 2, 0);
+            this.tableLayoutPanel7.Controls.Add(this.btnTimKiemKK, 0, 0);
+            this.tableLayoutPanel7.Controls.Add(this.cbxCheckAll, 1, 0);
+            this.tableLayoutPanel7.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.tableLayoutPanel7.Location = new System.Drawing.Point(0, 50);
+            this.tableLayoutPanel7.Name = "tableLayoutPanel7";
+            this.tableLayoutPanel7.RowCount = 1;
+            this.tableLayoutPanel7.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50F));
+            this.tableLayoutPanel7.Size = new System.Drawing.Size(544, 58);
+            this.tableLayoutPanel7.TabIndex = 1;
+            // 
+            // btnDuyetKK
+            // 
+            this.btnDuyetKK.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
+            | System.Windows.Forms.AnchorStyles.Left)));
+            this.btnDuyetKK.BackColor = System.Drawing.Color.DarkOrange;
+            this.btnDuyetKK.ForeColor = System.Drawing.Color.Black;
+            this.btnDuyetKK.Location = new System.Drawing.Point(358, 3);
+            this.btnDuyetKK.Name = "btnDuyetKK";
+            this.btnDuyetKK.Size = new System.Drawing.Size(165, 52);
+            this.btnDuyetKK.TabIndex = 16;
+            this.btnDuyetKK.Text = "Duyệt KK";
+            this.btnDuyetKK.UseVisualStyleBackColor = false;
+            // 
+            // btnTimKiemKK
+            // 
+            this.btnTimKiemKK.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
+            | System.Windows.Forms.AnchorStyles.Left)));
+            this.btnTimKiemKK.Location = new System.Drawing.Point(3, 3);
+            this.btnTimKiemKK.Name = "btnTimKiemKK";
+            this.btnTimKiemKK.Size = new System.Drawing.Size(107, 52);
+            this.btnTimKiemKK.TabIndex = 16;
+            this.btnTimKiemKK.Text = "Tìm kiếm";
+            this.btnTimKiemKK.UseVisualStyleBackColor = true;
+            // 
+            // cbxCheckAll
+            // 
+            this.cbxCheckAll.Anchor = System.Windows.Forms.AnchorStyles.Right;
+            this.cbxCheckAll.AutoSize = true;
+            this.cbxCheckAll.Location = new System.Drawing.Point(266, 18);
+            this.cbxCheckAll.Name = "cbxCheckAll";
+            this.cbxCheckAll.Size = new System.Drawing.Size(86, 22);
+            this.cbxCheckAll.TabIndex = 17;
+            this.cbxCheckAll.Text = "Chọn hết";
+            this.cbxCheckAll.UseVisualStyleBackColor = true;
+            // 
+            // tableLayoutPanel6
+            // 
+            this.tableLayoutPanel6.ColumnCount = 5;
+            this.tableLayoutPanel6.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 70F));
+            this.tableLayoutPanel6.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
+            this.tableLayoutPanel6.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 120F));
+            this.tableLayoutPanel6.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
+            this.tableLayoutPanel6.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.tableLayoutPanel6.Controls.Add(this.cbxNguoiKK, 4, 0);
+            this.tableLayoutPanel6.Controls.Add(this.label11, 3, 0);
+            this.tableLayoutPanel6.Controls.Add(this.cbxKhoaKK, 0, 0);
+            this.tableLayoutPanel6.Controls.Add(this.label10, 1, 0);
+            this.tableLayoutPanel6.Controls.Add(this.dtDotKiemKe, 2, 0);
+            this.tableLayoutPanel6.Dock = System.Windows.Forms.DockStyle.Top;
+            this.tableLayoutPanel6.Location = new System.Drawing.Point(0, 0);
+            this.tableLayoutPanel6.Name = "tableLayoutPanel6";
+            this.tableLayoutPanel6.RowCount = 1;
+            this.tableLayoutPanel6.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.tableLayoutPanel6.Size = new System.Drawing.Size(544, 50);
+            this.tableLayoutPanel6.TabIndex = 0;
+            // 
+            // cbxNguoiKK
+            // 
+            this.cbxNguoiKK.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
+            this.cbxNguoiKK.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.cbxNguoiKK.FormattingEnabled = true;
+            this.cbxNguoiKK.Location = new System.Drawing.Point(391, 12);
+            this.cbxNguoiKK.Name = "cbxNguoiKK";
+            this.cbxNguoiKK.Size = new System.Drawing.Size(150, 26);
+            this.cbxNguoiKK.TabIndex = 14;
+            // 
+            // label11
+            // 
+            this.label11.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
+            this.label11.AutoSize = true;
+            this.label11.Font = new System.Drawing.Font("Tahoma", 11.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.label11.Location = new System.Drawing.Point(285, 16);
+            this.label11.Name = "label11";
+            this.label11.Size = new System.Drawing.Size(100, 18);
+            this.label11.TabIndex = 13;
+            this.label11.Text = "Người kiểm kê";
+            this.label11.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            // 
+            // cbxKhoaKK
+            // 
+            this.cbxKhoaKK.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
+            this.cbxKhoaKK.AutoSize = true;
+            this.cbxKhoaKK.Location = new System.Drawing.Point(3, 14);
+            this.cbxKhoaKK.Name = "cbxKhoaKK";
+            this.cbxKhoaKK.Size = new System.Drawing.Size(64, 22);
+            this.cbxKhoaKK.TabIndex = 0;
+            this.cbxKhoaKK.Text = "Khoá";
+            this.cbxKhoaKK.UseVisualStyleBackColor = true;
+            // 
+            // label10
+            // 
+            this.label10.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
+            this.label10.AutoSize = true;
+            this.label10.Font = new System.Drawing.Font("Tahoma", 11.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.label10.Location = new System.Drawing.Point(73, 16);
+            this.label10.Name = "label10";
+            this.label10.Size = new System.Drawing.Size(86, 18);
+            this.label10.TabIndex = 13;
+            this.label10.Text = "Đợt kiểm kê";
+            this.label10.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            // 
+            // dtDotKiemKe
+            // 
+            this.dtDotKiemKe.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
+            this.dtDotKiemKe.CustomFormat = "dd/MM/yyyy";
+            this.dtDotKiemKe.Format = System.Windows.Forms.DateTimePickerFormat.Custom;
+            this.dtDotKiemKe.Location = new System.Drawing.Point(165, 12);
+            this.dtDotKiemKe.Name = "dtDotKiemKe";
+            this.dtDotKiemKe.Size = new System.Drawing.Size(114, 26);
+            this.dtDotKiemKe.TabIndex = 1;
+            this.dtDotKiemKe.Value = new System.DateTime(2026, 12, 18, 11, 11, 44, 0);
             // 
             // groupBox3
             // 
             this.groupBox3.Controls.Add(this.tableLayoutPanel4);
             this.groupBox3.Controls.Add(this.tableLayoutPanel3);
-            this.groupBox3.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.groupBox3.Dock = System.Windows.Forms.DockStyle.Top;
             this.groupBox3.Font = new System.Drawing.Font("Tahoma", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.groupBox3.Location = new System.Drawing.Point(0, 10);
             this.groupBox3.Name = "groupBox3";
             this.groupBox3.Padding = new System.Windows.Forms.Padding(5);
-            this.groupBox3.Size = new System.Drawing.Size(550, 215);
+            this.groupBox3.Size = new System.Drawing.Size(550, 135);
             this.groupBox3.TabIndex = 0;
             this.groupBox3.TabStop = false;
             this.groupBox3.Text = "Tồn kho TP";
@@ -630,12 +799,12 @@ namespace DG_TonKhoBTP_v02.UI
             this.tableLayoutPanel4.Controls.Add(this.cbxBatDau_TP, 0, 0);
             this.tableLayoutPanel4.Controls.Add(this.cbxKetThuc_TP, 1, 0);
             this.tableLayoutPanel4.Dock = System.Windows.Forms.DockStyle.Top;
-            this.tableLayoutPanel4.Location = new System.Drawing.Point(5, 66);
+            this.tableLayoutPanel4.Location = new System.Drawing.Point(5, 60);
             this.tableLayoutPanel4.Name = "tableLayoutPanel4";
             this.tableLayoutPanel4.RowCount = 2;
             this.tableLayoutPanel4.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 34F));
             this.tableLayoutPanel4.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tableLayoutPanel4.Size = new System.Drawing.Size(540, 91);
+            this.tableLayoutPanel4.Size = new System.Drawing.Size(540, 72);
             this.tableLayoutPanel4.TabIndex = 1;
             // 
             // dt_KetThuc_TP
@@ -671,7 +840,7 @@ namespace DG_TonKhoBTP_v02.UI
             this.panel6.Location = new System.Drawing.Point(303, 3);
             this.panel6.Name = "panel6";
             this.tableLayoutPanel4.SetRowSpan(this.panel6, 2);
-            this.panel6.Size = new System.Drawing.Size(234, 85);
+            this.panel6.Size = new System.Drawing.Size(234, 66);
             this.panel6.TabIndex = 16;
             // 
             // tableLayoutPanel5
@@ -686,13 +855,13 @@ namespace DG_TonKhoBTP_v02.UI
             this.tableLayoutPanel5.Name = "tableLayoutPanel5";
             this.tableLayoutPanel5.RowCount = 1;
             this.tableLayoutPanel5.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50F));
-            this.tableLayoutPanel5.Size = new System.Drawing.Size(234, 85);
+            this.tableLayoutPanel5.Size = new System.Drawing.Size(234, 66);
             this.tableLayoutPanel5.TabIndex = 0;
             // 
             // btnXemTonKho
             // 
             this.btnXemTonKho.Anchor = System.Windows.Forms.AnchorStyles.Left;
-            this.btnXemTonKho.Location = new System.Drawing.Point(3, 16);
+            this.btnXemTonKho.Location = new System.Drawing.Point(3, 6);
             this.btnXemTonKho.Name = "btnXemTonKho";
             this.btnXemTonKho.Size = new System.Drawing.Size(111, 53);
             this.btnXemTonKho.TabIndex = 0;
@@ -704,7 +873,7 @@ namespace DG_TonKhoBTP_v02.UI
             // btnTaoBC_Khach
             // 
             this.btnTaoBC_Khach.Anchor = System.Windows.Forms.AnchorStyles.Left;
-            this.btnTaoBC_Khach.Location = new System.Drawing.Point(120, 16);
+            this.btnTaoBC_Khach.Location = new System.Drawing.Point(120, 6);
             this.btnTaoBC_Khach.Name = "btnTaoBC_Khach";
             this.btnTaoBC_Khach.Size = new System.Drawing.Size(111, 53);
             this.btnTaoBC_Khach.TabIndex = 0;
@@ -753,15 +922,15 @@ namespace DG_TonKhoBTP_v02.UI
             this.tableLayoutPanel3.Name = "tableLayoutPanel3";
             this.tableLayoutPanel3.RowCount = 1;
             this.tableLayoutPanel3.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tableLayoutPanel3.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 46F));
-            this.tableLayoutPanel3.Size = new System.Drawing.Size(540, 46);
+            this.tableLayoutPanel3.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 40F));
+            this.tableLayoutPanel3.Size = new System.Drawing.Size(540, 40);
             this.tableLayoutPanel3.TabIndex = 0;
             // 
             // btnTimKiem
             // 
             this.btnTimKiem.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
             this.btnTimKiem.FormattingEnabled = true;
-            this.btnTimKiem.Location = new System.Drawing.Point(69, 12);
+            this.btnTimKiem.Location = new System.Drawing.Point(69, 9);
             this.btnTimKiem.Name = "btnTimKiem";
             this.btnTimKiem.Size = new System.Drawing.Size(328, 26);
             this.btnTimKiem.TabIndex = 15;
@@ -771,7 +940,7 @@ namespace DG_TonKhoBTP_v02.UI
             this.cbxKieuTon.Anchor = System.Windows.Forms.AnchorStyles.Left;
             this.cbxKieuTon.AutoSize = true;
             this.cbxKieuTon.Font = new System.Drawing.Font("Tahoma", 9.75F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.cbxKieuTon.Location = new System.Drawing.Point(403, 13);
+            this.cbxKieuTon.Location = new System.Drawing.Point(403, 10);
             this.cbxKieuTon.Name = "cbxKieuTon";
             this.cbxKieuTon.Size = new System.Drawing.Size(96, 20);
             this.cbxKieuTon.TabIndex = 16;
@@ -783,7 +952,7 @@ namespace DG_TonKhoBTP_v02.UI
             this.label9.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
             this.label9.AutoSize = true;
             this.label9.Font = new System.Drawing.Font("Tahoma", 9.75F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.label9.Location = new System.Drawing.Point(3, 15);
+            this.label9.Location = new System.Drawing.Point(3, 12);
             this.label9.Name = "label9";
             this.label9.Size = new System.Drawing.Size(60, 16);
             this.label9.TabIndex = 13;
@@ -819,7 +988,7 @@ namespace DG_TonKhoBTP_v02.UI
             this.grvShowBaoCao.Dock = System.Windows.Forms.DockStyle.Fill;
             this.grvShowBaoCao.Location = new System.Drawing.Point(5, 0);
             this.grvShowBaoCao.Name = "grvShowBaoCao";
-            this.grvShowBaoCao.Size = new System.Drawing.Size(539, 740);
+            this.grvShowBaoCao.Size = new System.Drawing.Size(539, 846);
             this.grvShowBaoCao.TabIndex = 4;
             // 
             // panel4
@@ -829,7 +998,7 @@ namespace DG_TonKhoBTP_v02.UI
             this.panel4.Location = new System.Drawing.Point(550, 0);
             this.panel4.Name = "panel4";
             this.panel4.Padding = new System.Windows.Forms.Padding(5, 0, 5, 0);
-            this.panel4.Size = new System.Drawing.Size(549, 740);
+            this.panel4.Size = new System.Drawing.Size(549, 846);
             this.panel4.TabIndex = 5;
             // 
             // UC_BCTonKho
@@ -839,7 +1008,7 @@ namespace DG_TonKhoBTP_v02.UI
             this.Controls.Add(this.panel4);
             this.Controls.Add(this.panel1);
             this.Name = "UC_BCTonKho";
-            this.Size = new System.Drawing.Size(1099, 740);
+            this.Size = new System.Drawing.Size(1099, 846);
             this.groupBox1.ResumeLayout(false);
             this.tableLayoutPanel2.ResumeLayout(false);
             this.tableLayoutPanel2.PerformLayout();
@@ -854,6 +1023,12 @@ namespace DG_TonKhoBTP_v02.UI
             this.panel1.ResumeLayout(false);
             this.panel3.ResumeLayout(false);
             this.panel5.ResumeLayout(false);
+            this.grbxKiemKe.ResumeLayout(false);
+            this.panel7.ResumeLayout(false);
+            this.tableLayoutPanel7.ResumeLayout(false);
+            this.tableLayoutPanel7.PerformLayout();
+            this.tableLayoutPanel6.ResumeLayout(false);
+            this.tableLayoutPanel6.PerformLayout();
             this.groupBox3.ResumeLayout(false);
             this.tableLayoutPanel4.ResumeLayout(false);
             this.tableLayoutPanel4.PerformLayout();
@@ -927,5 +1102,17 @@ namespace DG_TonKhoBTP_v02.UI
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel5;
         private System.Windows.Forms.CheckBox cbxBatDau_TP;
         private System.Windows.Forms.CheckBox cbxKetThuc_TP;
+        private System.Windows.Forms.GroupBox grbxKiemKe;
+        private System.Windows.Forms.Panel panel7;
+        private System.Windows.Forms.TableLayoutPanel tableLayoutPanel6;
+        private System.Windows.Forms.CheckBox cbxKhoaKK;
+        private System.Windows.Forms.DateTimePicker dtDotKiemKe;
+        private System.Windows.Forms.TableLayoutPanel tableLayoutPanel7;
+        private System.Windows.Forms.Label label11;
+        private System.Windows.Forms.ComboBox cbxNguoiKK;
+        private System.Windows.Forms.Label label10;
+        private System.Windows.Forms.Button btnTimKiemKK;
+        private System.Windows.Forms.Button btnDuyetKK;
+        private System.Windows.Forms.CheckBox cbxCheckAll;
     }
 }

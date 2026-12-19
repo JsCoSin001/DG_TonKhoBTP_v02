@@ -135,7 +135,9 @@
     <Reference Include="WindowsBase" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Database\Kho\TonKho\BaoCaoKiemKeKho_DB.cs" />
     <Compile Include="Database\SanXuat\MonthyReport_DB.cs" />
+    <Compile Include="Models\Kho\TonKho\BaoCaoKiemKeKho_Model.cs" />
     <Compile Include="Models\Kho\XuatKho\ExecutionEdit_Model.cs" />
     <Compile Include="Database\Kho\XuatKho\ExecutionEditAudit.cs" />
     <Compile Include="Database\Kho\XuatKho\ExecutionEdit_DB.cs" />
@@ -152,6 +154,12 @@
     </Compile>
     <Compile Include="UI\NghiepVuKhac\Kho\NhapKho\Frm_TaoTonDau.Designer.cs">
       <DependentUpon>Frm_TaoTonDau.cs</DependentUpon>
+    </Compile>
+    <Compile Include="UI\NghiepVuKhac\Kho\TonKho\Frm_DS_LoiKiemKe.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="UI\NghiepVuKhac\Kho\TonKho\Frm_DS_LoiKiemKe.Designer.cs">
+      <DependentUpon>Frm_DS_LoiKiemKe.cs</DependentUpon>
     </Compile>
     <Compile Include="UI\NghiepVuKhac\Kho\XuatKho\ExecutionEditDraft.cs" />
     <Compile Include="UI\NghiepVuKhac\Kho\XuatKho\Frm_ChiTietThucHienKeHoach.CutLength.cs">
@@ -245,7 +253,7 @@
     <Compile Include="Models\KeToan\VatTuKhac\MuaVatTu_Model.cs" />
     <Compile Include="Models\KeToan\VatTuKhac\NhapXuatVatTu_Model.cs" />
     <Compile Include="Models\Kho\LotCode.cs" />
-    <Compile Include="Models\Kho\TonKho\TonKhoLoReportModels.cs" />
+    <Compile Include="Models\Kho\TonKho\TonKhoLoReport_Models.cs" />
     <Compile Include="Models\Kho\TonKho\BCTonKho_Model.cs" />
     <Compile Include="Models\Kho\XuatKho\CatDay_Model.cs" />
     <Compile Include="Models\Kho\XuatKho\LapKeHoachCatDay_Model.cs" />
@@ -716,6 +724,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="UI\NghiepVuKhac\Kho\NhapKho\UC_NhapKho.resx">
       <DependentUpon>UC_NhapKho.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="UI\NghiepVuKhac\Kho\TonKho\Frm_DS_LoiKiemKe.resx">
+      <DependentUpon>Frm_DS_LoiKiemKe.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="UI\NghiepVuKhac\Kho\XuatKho\Frm_CatLeCuonChan.resx">
       <DependentUpon>Frm_CatLeCuonChan.cs</DependentUpon>
